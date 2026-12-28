@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Tier 2 Playwright UI conformance harness for CaelRename."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts" / "ci"))
+
+import cael_ui_conformance as conf  # noqa: E402
+
+
+def emit_shell(out_dir: Path) -> None:
+    env = dict(os.environ)
+    empty_cfg = out_dir.parent / f"{out_dir.name}-cfg"
+    empty_cfg.mkdir(parents=True, exist_ok=True)
+    env["APPDATA"] = str(empty_cfg)
+    env["XDG_CONFIG_HOME"] = str(empty_cfg)
+    subprocess.run(
+        ["cargo", "run", "--quiet", "--example", "emit_ui_shell", "--", str(out_dir)],
+        cwd=str(ROOT),
+        env=env,
+        check=True,
+    )
+
+
+def run_suite(shell_dir: Path) -> int:
+    all_locales = json.loads((shell_dir / "all_locales.json").read_text(encoding="utf-8"))
+    themes = json.loads((shell_dir / "themes.json").read_text(encoding="utf-8"))
+    fixtures = json.loads((shell_dir / "fixtures.json").read_text(encoding="utf-8"))
+    mock_js = (ROOT / "ui-test" / "mock.js").read_text(encoding="utf-8")
+
+    init_data = (
+        "window.__MOCK_LOCALES = " + json.dumps(all_locales, ensure_ascii=False) + ";\n"
+        + "window.__MOCK_THEMES = " + json.dumps(themes, ensure_ascii=False) + ";\n"
+        + "window.__MOCK_FIXTURE = " + json.dumps(fixtures, ensure_ascii=False) + ";\n"
+    )
+
+    with conf.LocalAssetServer(shell_dir) as srv:
+        with conf.UiConformanceSession(
+            "caelrename",
+            srv.base_url,
+            viewport=(1280, 800),
+            init_scripts=[init_data, mock_js],
+        ) as sess:
+            page = sess.page
+            page.goto(f"{srv.base_url}/")
+            sess.wait_js(page, "() => Boolean(window.CaelUI && window.CaelI18n && window.__MOCK)")
+
+            sess.step("boot welcome state, ready handshake, strict CSP, Atkinson fonts")
+            sess.wait_js(page, "() => window.__MOCK.calls.some(c => c.action === 'ready')")
+            assert page.locator("#empty-state").is_visible()
+            assert page.locator("#btn-rescan svg").count() == 1
+            conf.assert_atkinson_fonts_loaded(page, ui_selector="#toolbar", expect_mono=True)
+            conf.assert_no_raw_i18n_leaks(page, extra_prefixes=("caelrename",))
+
+            sess.step("File, Edit, and View menu buttons open popovers and run actions")
+            page.click("#btn-menu-file")
+            sess.wait_js(page, "() => document.querySelectorAll('#popover-root .cael-menu-popover button[role^=\"menuitem\"]').length >= 4")
+            page.locator('#popover-root button[role="menuitem"]').first.click()
+            sess.wait_js(page, "() => window.__MOCK.calls.some(c => c.action === 'choose_folder')")
+
+            page.click("#btn-menu-edit")
+            sess.wait_js(page, "() => Boolean(document.querySelector('#popover-root .cael-menu-popover'))")
+            page.locator('#popover-root button[role="menuitem"]', has_text="Undo History").click()
+            sess.wait_js(page, "() => !document.getElementById('history-modal').classList.contains('hidden')")
+            page.keyboard.press("Escape")
+            sess.wait_js(page, "() => document.getElementById('history-modal').classList.contains('hidden')")
+
+            page.click("#btn-menu-view")
+            sess.wait_js(page, "() => Boolean(document.querySelector('#popover-root .cael-menu-popover'))")
+            page.locator('#popover-root button[role="menuitemradio"]', has_text="Dark").click()
+            sess.wait_js(page, "() => document.documentElement.getAttribute('data-theme') === 'dark'")
+
+            sess.step("Commands palette button filters @nord and switches theme")
+            page.click("#btn-menu-commands")
+            sess.wait_js(page, "() => !document.getElementById('palette-modal').classList.contains('hidden')")
+            page.fill("#palette-input", "@nord")
+            page.locator(".palette-item").first.click()
+            sess.wait_js(page, "() => window.__MOCK.calls.some(c => c.action === 'set_pref' && c.key === 'color_theme' && c.value === 'nord')")
+
+            sess.step("About modal shows 0.1.0 and omits Check for Updates")
+            page.click("#btn-menu-about")
+            sess.wait_js(page, "() => !document.getElementById('about-modal').classList.contains('hidden')")
+            assert "0.1.0" in page.locator("#about-modal").inner_text()
+            assert page.locator("#btn-check-updates").count() == 0
+            page.keyboard.press("Escape")
+            sess.wait_js(page, "() => document.getElementById('about-modal').classList.contains('hidden')")
+
+            sess.step("folder_loaded, rule stack add, and preset load")
+            page.evaluate("() => window.__MOCK.emitFolderLoaded()")
+            sess.wait_js(page, "() => !document.getElementById('preview-view').classList.contains('hidden')")
+            assert page.locator("#diff-viewport .diff-row").count() == 4
+            page.click("#btn-add-rule")
+            sess.wait_js(page, "() => document.querySelectorAll('#rule-stack .rule-card').length === 1")
+            page.click("#btn-preset-load")
+            sess.wait_js(page, "() => window.__MOCK.calls.some(c => c.action === 'update_rules')")
+
+            sess.step("Preferences modal via File menu: Appearance, Themes, Fonts, Language RTL")
+            page.click("#btn-menu-file")
+            sess.wait_js(page, "() => Boolean(document.querySelector('#popover-root .cael-menu-popover'))")
+            page.locator('#popover-root button[role="menuitem"]', has_text="Preferences").click()
+            sess.wait_js(page, "() => !document.getElementById('prefs-modal').classList.contains('hidden')")
+            conf.assert_prefs_categories_sorted(page)
+            page.click('[data-prefs-tab="appearance"]')
+            sess.wait_js(page, "() => Boolean(document.getElementById('pref-color-theme') && document.getElementById('pref-ui-font'))")
+            conf.assert_12_themes_and_localized_names(page, "#pref-color-theme", expect_localized_default_diff=True)
+            page.click("#btn-themes-reload")
+            sess.wait_js(page, "() => window.__MOCK.calls.some(c => c.action === 'reload_themes')")
+            page.click('[data-prefs-tab="language"]')
+            sess.wait_js(page, "() => Boolean(document.getElementById('pref-language-select'))")
+            page.select_option("#pref-language-select", "ar")
+            sess.wait_js(page, "() => document.documentElement.lang === 'ar' && document.documentElement.dir === 'rtl'")
+            conf.assert_rtl_chrome_and_ltr_isolates(page, ltr_selectors=["#diff-scroll-wrap"], expected_lang="ar")
+            page.select_option("#pref-language-select", "system")
+            sess.wait_js(page, "() => document.documentElement.lang === 'en-US' && document.documentElement.dir === 'ltr'")
+            page.keyboard.press("Escape")
+            sess.wait_js(page, "() => document.getElementById('prefs-modal').classList.contains('hidden')")
+
+            conf.assert_no_raw_i18n_leaks(page, extra_prefixes=("caelrename",))
+            conf.assert_zero_errors(sess, page)
+
+    print("CAELRENAME TIER 2 UI CHECKS PASSED", flush=True)
+    return 0
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--shell-dir", type=Path, default=None)
+    args = ap.parse_args()
+    if args.shell_dir is not None:
+        return run_suite(args.shell_dir)
+    with tempfile.TemporaryDirectory(prefix="caelrename-ui-shell-") as td:
+        out = Path(td)
+        emit_shell(out)
+        return run_suite(out)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

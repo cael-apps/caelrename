@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=CaelRename
+GenericName=Batch File & Folder Renamer
+Comment=Strictly offline batch file and folder renamer with live collision preview and transactional undo
+Exec=/usr/bin/caelrename %f
+Icon=caelrename
+Terminal=false
+Categories=Utility;Filesystem;
+StartupNotify=true

@@ -1,0 +1,77 @@
+[package]
+name = "caelrename"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/cael-apps/caelrename"
+description = "Strictly offline batch file and folder renamer with live collision preview and transactional undo"
+
+[dependencies]
+cael-core = { git = "https://github.com/cael-apps/cael-kit", tag = "v0.7.0" }
+cael-shell = { git = "https://github.com/cael-apps/cael-kit", tag = "v0.7.0" }
+cael-ui = { git = "https://github.com/cael-apps/cael-kit", tag = "v0.7.0" }
+tao = "0.38"
+wry = "0.58"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1.2"
+rfd = "0.18"
+regex = "1"
+walkdir = "2"
+time = { version = "0.3", features = ["formatting"] }
+kamadak-exif = "0.6"
+lofty = "0.22"
+getrandom = "0.4"
+
+[build-dependencies]
+serde_json = "1"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 1
+strip = true
+
+[package.metadata.deb]
+maintainer = "vrabant <3385399+vrabant@users.noreply.github.com>"
+copyright = "2026, CaelRename Contributors"
+license-file = ["LICENSE", "0"]
+extended-description = "Strictly offline batch file and folder renamer with stackable rules, EXIF and audio tag tokens, live collision preview, two-phase cyclic/case-only execution, and transactional undo."
+depends = "$auto, fontconfig, xdg-utils"
+section = "utils"
+priority = "optional"
+assets = [
+    ["target/release/caelrename", "usr/bin/caelrename", "755"],
+    ["packaging/linux/caelrename.desktop", "usr/share/applications/caelrename.desktop", "644"],
+    ["assets/icon-512.png", "usr/share/icons/hicolor/512x512/apps/caelrename.png", "644"],
+    ["THIRD_PARTY_LICENSES.md", "usr/share/doc/caelrename/THIRD_PARTY_LICENSES.md", "644"],
+    ["README.md", "usr/share/doc/caelrename/README.md", "644"],
+]
+
+[package.metadata.generate-rpm]
+auto-req = "no"
+assets = [
+    { source = "target/release/caelrename", dest = "/usr/bin/caelrename", mode = "755" },
+    { source = "packaging/linux/caelrename.desktop", dest = "/usr/share/applications/caelrename.desktop", mode = "644" },
+    { source = "assets/icon-512.png", dest = "/usr/share/icons/hicolor/512x512/apps/caelrename.png", mode = "644" },
+    { source = "LICENSE", dest = "/usr/share/doc/caelrename/LICENSE", mode = "644", doc = true },
+    { source = "THIRD_PARTY_LICENSES.md", dest = "/usr/share/doc/caelrename/THIRD_PARTY_LICENSES.md", mode = "644", doc = true },
+    { source = "README.md", dest = "/usr/share/doc/caelrename/README.md", mode = "644", doc = true },
+]
+
+[package.metadata.generate-rpm.requires]
+"libgtk-3.so.0()(64bit)" = "*"
+"libwebkit2gtk-4.1.so.0()(64bit)" = "*"
+"libsoup-3.0.so.0()(64bit)" = "*"
+fontconfig = "*"
+xdg-utils = "*"

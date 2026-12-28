@@ -1,0 +1,91 @@
+# CaelRename
+
+Strictly offline, single-binary batch file and folder renamer for Windows and Linux with live collision preview, two-phase cyclic/case-only execution, and transactional undo.
+
+## Highlights
+
+- **Stackable rules pipeline:** Drag-and-reorder rules (with keyboard Up/Down buttons) including literal find/replace, linear-time `regex` with capture groups, Unicode-safe case transforms (`lower`, `UPPER`, `Title`, `Sentence`, `snake_case`, `kebab-case`), zero-padded counters, multibyte-safe trim/pad/slice, extension edit, character removal, filesystem dates, EXIF photo tags (`kamadak-exif`), and audio tags (`lofty` for ID3/Vorbis/MP4/FLAC/OGG/Opus/WAV).
+- **Live collision preview:** Virtualized before/after diff table handling 10,000+ entries with Windows case-insensitive collision checks, cycle detection, case-only rename badges, Windows reserved-name checks (`CON`, `NUL`, `AUX`, `PRN`, `COM1`–`9`, `LPT1`–`9`), trailing dot/space checks, path-length warnings, and BiDi badges.
+- **Two-phase safe execution:** Handles cyclic swaps (`a.txt` ↔ `b.txt`) and Windows case-only renames (`foo.txt` → `FOO.txt`) via temporary staging files without clobbering untouched existing files; rolls back automatically in reverse order if any step fails.
+- **Transactional undo journal:** Retains the newest 50 applied batches locally (with lossless non-UTF-8 `OsStr` storage), one-click undo through the same two-phase engine, and an explicit **Clear History…** confirmation dialog.
+- **Reusable TOML presets:** Built-in starter presets plus validated user preset save/load/delete under your config folder.
+
+## Security Model
+
+- **Strictly offline:** Zero HTTP/socket client or server crates are used (enforced by integration test against `Cargo.lock`). Note: `cael-core v0.7.0` enables Windows `Win32_Networking_WinHttp` for its unused `updater` module, which CaelRename never calls or exposes.
+- **Directory confinement:** Rejects `..` traversal, leading slashes, path separators (`/` or `\`), drive prefixes, colons/NTFS Alternate Data Streams, NUL/control characters, and Windows illegal characters.
+- **Symlink non-dereference:** Blocks UNC shares, raw device paths, symlinks, and disallowed Windows reparse points before metadata/open calls, never follows them during scanning or tag reading, and refuses to rename them.
+- **ReDoS immunity:** Uses Rust's linear-time `regex` crate exclusively with pattern-length (512 chars) and automaton-size caps.
+- **UI hardening:** Fresh 128-bit per-render CSP nonce (`default-src 'none'`), BiDi control stripping for display strings, and safe DOM APIs (`textContent`).
+
+## Installation & Usage
+
+Run with an optional folder path:
+
+```powershell
+caelrename [OPTIONS] [FOLDER]
+```
+
+Options:
+- `-h`, `--help` — Show help message and exit
+- `-V`, `--version` — Show version and exit
+- `--new-window` — Open a separate window instead of reusing an existing instance
+
+## Data Locations
+
+- **Windows config / presets:** `%APPDATA%\Cael\CaelRename\`
+- **Windows undo journal & WebView2 cache:** `%LOCALAPPDATA%\Cael\CaelRename\`
+- **Linux config / presets:** `~/.config/cael/caelrename/`
+- **Linux undo journal & WebKit cache:** `~/.local/share/cael/caelrename/`
+
+## Localization
+
+Ships with a Wave 1 validation seed (`en-US`, `en-GB`, `ar`, `uk`, `ja`). Non-English built-in catalogs were initially AI-translated; see [`locales/README.md`](locales/README.md) for disclosure and contribution details.
+
+## Keyboard Shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl+O` | Open Folder… |
+| `Ctrl+R` / `F5` | Rescan Folder |
+| `Ctrl+F` | Focus Preview Filter |
+| `Ctrl+K` | Command Palette… |
+| `Ctrl+,` | Preferences… |
+| `Ctrl+Shift+T` | Cycle Theme (`System` / `Light` / `Dark`) |
+| `Ctrl+Shift+P` | Toggle Always on Top |
+| `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | Zoom In / Out / Reset |
+| `F11` | Toggle Fullscreen |
+| `Esc` | Dismiss Top Overlay |
+
+## Building from Source
+
+Windows (via VS 2022 `vcvars64.bat` so `rc.exe` embeds icon and version metadata):
+
+```powershell
+Set-Location C:\path\to\caelrename
+cargo fmt --all -- --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+cargo build --release
+```
+
+Linux:
+
+```bash
+cd /path/to/caelrename
+sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev libsoup-3.0-dev pkg-config fontconfig
+cargo test
+cargo build --release
+```
+
+## Privacy Policy
+
+CaelRename collects zero telemetry, performs no crash reporting, and makes no automatic or background network requests. External links in the About dialog only open in your default browser after explicit confirmation.
+
+## Code Signing Policy
+
+Release builds are designed to emit SHA-256 checksums and SLSA build-provenance attestations via GitHub Actions.
+
+## License
+
+MIT License — see [`LICENSE`](LICENSE) and [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md).
