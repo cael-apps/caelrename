@@ -17,3 +17,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Virtualized before/after diff table capable of smoothly previewing 10,000+ entries, rule stack sidebar, preset picker, collision summary bar, Apply + Undo toolbar, and Wave 1 localization seed (`en-US`, `en-GB`, `ar` RTL, `uk`, `ja`).
 - Single-harness hostile-input integration test suite including a `Cargo.lock` zero-network dependency check.
 - User-triggered **Check for Updates…** action in the About dialog via `cael_core::updater` (zero third-party HTTP/socket crates, in-flight guard, and cooldown throttling).
+- Aligned to `cael-kit v0.8.0` standardized external link confirmation dialog (Option A: **Open in Browser** / **Copy Link** with toast / **Cancel**, plus URL hover tooltips on About links).

@@ -12,7 +12,7 @@ Strictly offline, single-binary batch file and folder renamer for Windows and Li
 
 ## Security Model
 
-- **Strictly offline:** Zero HTTP/socket third-party crates in `Cargo.lock` (enforced by integration test) and zero non-user-authorized non-local access (no telemetry, crash reporters, or background/startup requests). User-authorized external actions live exclusively in the About dialog: **Check for Updates…** (via `cael_core::updater`, using OS WinHTTP on Windows and `curl` on Linux with throttling) and **GitHub Repository** / license links (opened in your default browser after confirmation).
+- **Strictly offline:** Zero HTTP/socket third-party crates in `Cargo.lock` (enforced by integration test) and zero non-user-authorized non-local access (no telemetry, crash reporters, or background/startup requests). User-authorized external actions live exclusively in the About dialog: **Check for Updates…** (via `cael_core::updater`, using OS WinHTTP on Windows and `curl` on Linux with throttling) and **GitHub Repository** / license links (with URL hover tooltips and a confirmation dialog offering **Open in Browser**, **Copy Link**, and **Cancel**).
 - **Directory confinement:** Rejects `..` traversal, leading slashes, path separators (`/` or `\`), drive prefixes, colons/NTFS Alternate Data Streams, NUL/control characters, and Windows illegal characters.
 - **Symlink non-dereference:** Blocks UNC shares, raw device paths, symlinks, and disallowed Windows reparse points before metadata/open calls, never follows them during scanning or tag reading, and refuses to rename them.
 - **ReDoS immunity:** Uses Rust's linear-time `regex` crate exclusively with pattern-length (512 chars) and automaton-size caps.
@@ -80,7 +80,7 @@ cargo build --release
 
 ## Privacy Policy
 
-CaelRename collects zero telemetry, performs no crash reporting, and makes no non-user-authorized non-local requests (no automatic, startup, or background traffic). The only external actions are explicitly user-authorized from the About dialog: clicking **Check for Updates…** queries GitHub Releases over HTTPS (with in-flight guard and cooldown caching), and clicking **GitHub Repository** or license links opens the destination in your default browser after confirmation.
+CaelRename collects zero telemetry, performs no crash reporting, and makes no non-user-authorized non-local requests (no automatic, startup, or background traffic). The only external actions are explicitly user-authorized from the About dialog: clicking **Check for Updates…** queries GitHub Releases over HTTPS (with in-flight guard and cooldown caching), and clicking **GitHub Repository** or license links displays the exact destination URL in a confirmation dialog (**Open in Browser** / **Copy Link** / **Cancel**).
 
 ## Code Signing Policy
 
