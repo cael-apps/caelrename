@@ -9,6 +9,7 @@ use cael_core::themes::{
     build_export_theme_css, invalidate_themes_cache, load_themes, sanitize_theme_id,
     write_exported_theme_atomic,
 };
+use cael_core::updater::check_for_updates;
 use cael_core::util::{ensure_safe_dir, strip_bidi_controls};
 use cael_core::windows_assoc;
 use cael_shell::appearance::{apply_window_appearance, effective_theme_str, ThemeMode};
@@ -665,6 +666,9 @@ fn main() {
                     }
                     AppEvent::FontsListed(fonts) => {
                         push_msg(wv, &ServerMessage::FontsListed { fonts });
+                    }
+                    AppEvent::UpdateChecked(result) => {
+                        push_msg(wv, &ServerMessage::UpdateResult { result });
                     }
                     AppEvent::Ipc(req) => match req {
                         IpcRequest::Ready => {
@@ -1622,6 +1626,29 @@ fn main() {
                                 window.set_fullscreen(None);
                             } else {
                                 window.set_fullscreen(Some(Fullscreen::Borderless(None)));
+                            }
+                        }
+                        IpcRequest::CheckUpdates => {
+                            use std::sync::atomic::{AtomicBool, Ordering};
+                            static UPDATE_CHECK_INFLIGHT: AtomicBool = AtomicBool::new(false);
+                            struct Guard;
+                            impl Drop for Guard {
+                                fn drop(&mut self) {
+                                    UPDATE_CHECK_INFLIGHT.store(false, Ordering::Release);
+                                }
+                            }
+                            if !UPDATE_CHECK_INFLIGHT.swap(true, Ordering::AcqRel) {
+                                let p = proxy.clone();
+                                let spawned = std::thread::Builder::new()
+                                    .name("caelrename-updater".to_string())
+                                    .spawn(move || {
+                                        let _guard = Guard;
+                                        let res = check_for_updates(&META, APP_VERSION);
+                                        let _ = p.send_event(AppEvent::UpdateChecked(res));
+                                    });
+                                if spawned.is_err() {
+                                    UPDATE_CHECK_INFLIGHT.store(false, Ordering::Release);
+                                }
                             }
                         }
                         IpcRequest::OpenExternal { url } => {

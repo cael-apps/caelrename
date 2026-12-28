@@ -1485,7 +1485,6 @@
 
   function openAbout() {
     if (!UI || typeof UI.openAboutModal !== "function") return;
-    // Strictly offline: omit onCheckUpdates so no update-check UI or request exists.
     UI.openAboutModal({
       name: boot.app_name || "CaelRename",
       version: boot.version || "0.1.0",
@@ -1494,6 +1493,7 @@
       licenseUrl: boot.license_url,
       iconUrl: "/icon-128.png",
       onOpenUrl: (url) => postIpc("open_external", { url }),
+      onCheckUpdates: () => postIpc("check_updates"),
     });
   }
 
@@ -2187,6 +2187,10 @@
             openPreferences(activeTab, true);
           }
         }
+        break;
+      }
+      case "update_result": {
+        UI.setUpdateResult(msg.result);
         break;
       }
       case "ram_metrics": {

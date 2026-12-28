@@ -78,6 +78,7 @@ pub enum IpcRequest {
     },
     ToggleAlwaysOnTop,
     ToggleFullscreen,
+    CheckUpdates,
     OpenExternal {
         url: String,
     },
@@ -102,6 +103,7 @@ pub enum AppEvent {
     Ipc(IpcRequest),
     OpenExternalFolder(Option<PathBuf>),
     FontsListed(SystemFonts),
+    UpdateChecked(cael_core::updater::UpdateCheckResult),
     SystemThemeChanged,
 }
 
@@ -196,6 +198,9 @@ pub enum ServerMessage<'a> {
     },
     RamMetrics {
         metrics: MemoryMetrics,
+    },
+    UpdateResult {
+        result: cael_core::updater::UpdateCheckResult,
     },
     Dialog {
         spec: cael_shell::dialog::AppDialogSpec,

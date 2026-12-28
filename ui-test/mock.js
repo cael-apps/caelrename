@@ -168,6 +168,17 @@
           });
           break;
         }
+        case "check_updates": {
+          emit({
+            type: "update_result",
+            result: {
+              status: "up_to_date",
+              message: "You are up to date (v0.1.0).",
+              retry_after_secs: 30,
+            },
+          });
+          break;
+        }
         default:
           break;
       }

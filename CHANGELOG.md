@@ -16,3 +16,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Reusable TOML rule presets (`presets/`) with built-in starter presets and safe save/load/delete validation.
 - Virtualized before/after diff table capable of smoothly previewing 10,000+ entries, rule stack sidebar, preset picker, collision summary bar, Apply + Undo toolbar, and Wave 1 localization seed (`en-US`, `en-GB`, `ar` RTL, `uk`, `ja`).
 - Single-harness hostile-input integration test suite including a `Cargo.lock` zero-network dependency check.
+- User-triggered **Check for Updates…** action in the About dialog via `cael_core::updater` (zero third-party HTTP/socket crates, in-flight guard, and cooldown throttling).
