@@ -104,6 +104,34 @@ def run_suite(shell_dir: Path) -> int:
             page.click("#btn-rescan")
             sess.wait_js(page, "() => window.__MOCK.calls.some(c => c.action === 'rescan')")
             assert page.locator("#diff-viewport .diff-row").count() == 4
+            assert page.locator("#diff-header .diff-col-header").count() == 4
+            assert page.locator("#diff-header .diff-col-resizer").count() == 4
+
+            sess.step("column resize drag, keyboard reorder, and View -> Reset Columns")
+            grip_box = page.locator('.diff-col-header[data-col="before"] .diff-col-resizer').bounding_box()
+            assert grip_box is not None
+            gx = grip_box["x"] + grip_box["width"] / 2
+            gy = grip_box["y"] + grip_box["height"] / 2
+            page.mouse.move(gx, gy)
+            page.mouse.down()
+            page.mouse.move(gx + 60, gy, steps=4)
+            page.mouse.up()
+            sess.wait_js(page, "() => window.__MOCK.calls.some(c => c.action === 'set_pref' && c.key === 'column_widths')")
+            assert "px" in page.evaluate("() => document.getElementById('preview-view').style.getPropertyValue('--diff-grid-cols')")
+
+            page.locator('.diff-col-header[data-col="state"]').focus()
+            page.keyboard.press("Alt+Shift+ArrowRight")
+            sess.wait_js(page, "() => window.__MOCK.calls.some(c => c.action === 'set_pref' && c.key === 'column_order')")
+            hdr_order = page.evaluate("() => Array.from(document.querySelectorAll('#diff-header .diff-col-header')).map(el => el.dataset.col)")
+            assert hdr_order == ["before", "state", "after", "notes"], hdr_order
+            first_row_cols = page.evaluate("() => Array.from(document.querySelector('#diff-viewport .diff-row').children).map(el => el.className)")
+            assert "col-before" in first_row_cols[0] and "col-state" in first_row_cols[1], first_row_cols
+
+            page.click("#btn-menu-view")
+            sess.wait_js(page, "() => Boolean(document.querySelector('#popover-root .cael-menu-popover'))")
+            page.locator('#popover-root button[role="menuitem"]', has_text="Reset Columns").click()
+            sess.wait_js(page, "() => Array.from(document.querySelectorAll('#diff-header .diff-col-header')).map(el => el.dataset.col).join(',') === 'state,before,after,notes'")
+
             page.click("#btn-add-rule")
             sess.wait_js(page, "() => document.querySelectorAll('#rule-stack .rule-card').length === 1")
             page.click("#btn-preset-load")

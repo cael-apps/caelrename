@@ -1011,3 +1011,47 @@ fn test_generated_fixtures_media_tags_parse() {
         .count();
     assert_eq!(large_count, 2500);
 }
+
+#[test]
+fn test_column_layout_config_sanitization_and_clamping() {
+    use cael_shell::config_store::ClampableConfig;
+    use caelrename::config::AppConfig;
+    use std::collections::BTreeMap;
+
+    let default_cfg = AppConfig::default();
+    assert_eq!(
+        default_cfg.column_order,
+        vec!["state", "before", "after", "notes"]
+    );
+    assert!(default_cfg.column_widths.is_empty());
+
+    let mut cfg = AppConfig {
+        column_order: vec![
+            "after".to_string(),
+            "evil".to_string(),
+            "after".to_string(),
+            "notes".to_string(),
+            "../etc".to_string(),
+        ],
+        column_widths: BTreeMap::from([
+            ("state".to_string(), 5),
+            ("before".to_string(), 99_999),
+            ("after".to_string(), 0),
+            ("notes".to_string(), 420),
+            ("evil_col".to_string(), 200),
+        ]),
+        ..AppConfig::default()
+    };
+    cfg.clamp();
+
+    assert_eq!(cfg.column_order, vec!["after", "notes", "state", "before"]);
+    assert_eq!(
+        cfg.column_widths,
+        BTreeMap::from([
+            ("state".to_string(), 76),
+            ("before".to_string(), 900),
+            ("after".to_string(), 120),
+            ("notes".to_string(), 420),
+        ])
+    );
+}

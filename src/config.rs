@@ -6,6 +6,7 @@ use cael_shell::appearance::ThemeMode;
 use cael_shell::config_store::ClampableConfig;
 use cael_shell::window::WindowGeometry;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 pub const MAX_RECENT_DIRS: usize = 10;
@@ -18,6 +19,43 @@ pub const MAX_JOURNAL_ENTRIES: usize = 200;
 pub const MIN_SIDEBAR_WIDTH: u32 = 220;
 pub const MAX_SIDEBAR_WIDTH: u32 = 560;
 pub const DEFAULT_SIDEBAR_WIDTH: u32 = 340;
+pub const DEFAULT_COLUMN_ORDER: [&str; 4] = ["state", "before", "after", "notes"];
+
+pub fn column_width_bounds(key: &str) -> Option<(u32, u32)> {
+    match key {
+        "state" => Some((76, 280)),
+        "before" => Some((120, 900)),
+        "after" => Some((120, 900)),
+        "notes" => Some((100, 800)),
+        _ => None,
+    }
+}
+
+pub fn sanitize_column_order<S: AsRef<str>>(raw: &[S]) -> Vec<String> {
+    let mut out = Vec::with_capacity(DEFAULT_COLUMN_ORDER.len());
+    for entry in raw {
+        let key = entry.as_ref();
+        if DEFAULT_COLUMN_ORDER.contains(&key) && !out.iter().any(|existing| existing == key) {
+            out.push(key.to_string());
+        }
+    }
+    for key in DEFAULT_COLUMN_ORDER {
+        if !out.iter().any(|existing| existing == key) {
+            out.push(key.to_string());
+        }
+    }
+    out
+}
+
+pub fn sanitize_column_widths(raw: &BTreeMap<String, u32>) -> BTreeMap<String, u32> {
+    let mut out = BTreeMap::new();
+    for (key, &width) in raw {
+        if let Some((min, max)) = column_width_bounds(key) {
+            out.insert(key.clone(), width.clamp(min, max));
+        }
+    }
+    out
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -41,6 +79,8 @@ pub struct AppConfig {
     pub max_journal_entries: usize,
     pub sidebar_width: u32,
     pub zoom_percent: u32,
+    pub column_order: Vec<String>,
+    pub column_widths: BTreeMap<String, u32>,
     pub recent_dirs: Vec<String>,
     pub window: WindowGeometry,
 }
@@ -67,6 +107,11 @@ impl Default for AppConfig {
             max_journal_entries: DEFAULT_MAX_JOURNAL_ENTRIES,
             sidebar_width: DEFAULT_SIDEBAR_WIDTH,
             zoom_percent: DEFAULT_ZOOM_PERCENT,
+            column_order: DEFAULT_COLUMN_ORDER
+                .iter()
+                .map(|s| (*s).to_string())
+                .collect(),
+            column_widths: BTreeMap::new(),
             recent_dirs: Vec::new(),
             window: WindowGeometry::default(),
         }
@@ -87,6 +132,8 @@ impl ClampableConfig for AppConfig {
             .sidebar_width
             .clamp(MIN_SIDEBAR_WIDTH, MAX_SIDEBAR_WIDTH);
         self.zoom_percent = self.zoom_percent.clamp(MIN_ZOOM_PERCENT, MAX_ZOOM_PERCENT);
+        self.column_order = sanitize_column_order(&self.column_order);
+        self.column_widths = sanitize_column_widths(&self.column_widths);
         let mut cleaned = Vec::with_capacity(self.recent_dirs.len().min(MAX_RECENT_DIRS));
         for raw in self.recent_dirs.drain(..) {
             if !is_allowed_recent_entry(&raw) {

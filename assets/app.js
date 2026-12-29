@@ -22,8 +22,77 @@
   }
 
   const ROW_HEIGHT = 32;
+  const HEADER_HEIGHT = 28;
   const OVERSCAN = 18;
   const PAGE_LIMIT = 200;
+
+  const DEFAULT_COLUMN_ORDER = ["state", "before", "after", "notes"];
+  const DIFF_COLUMNS = {
+    state: {
+      key: "state",
+      i18nKey: "caelrename.table.col_state",
+      fallback: "State",
+      defaultTrack: "110px",
+      minWidth: 76,
+      maxWidth: 280,
+    },
+    before: {
+      key: "before",
+      i18nKey: "caelrename.table.col_before",
+      fallback: "Before",
+      defaultTrack: "minmax(180px, 1fr)",
+      minWidth: 120,
+      maxWidth: 900,
+    },
+    after: {
+      key: "after",
+      i18nKey: "caelrename.table.col_after",
+      fallback: "After",
+      defaultTrack: "minmax(180px, 1fr)",
+      minWidth: 120,
+      maxWidth: 900,
+    },
+    notes: {
+      key: "notes",
+      i18nKey: "caelrename.table.col_notes",
+      fallback: "Notes",
+      defaultTrack: "minmax(160px, 0.9fr)",
+      minWidth: 100,
+      maxWidth: 800,
+    },
+  };
+
+  function sanitizeColumnOrder(raw) {
+    const out = [];
+    if (Array.isArray(raw)) {
+      for (const item of raw) {
+        const key = typeof item === "string" ? item : "";
+        if (Object.hasOwn(DIFF_COLUMNS, key) && !out.includes(key)) {
+          out.push(key);
+        }
+      }
+    }
+    for (const key of DEFAULT_COLUMN_ORDER) {
+      if (!out.includes(key)) {
+        out.push(key);
+      }
+    }
+    return out;
+  }
+
+  function sanitizeColumnWidths(raw) {
+    const out = {};
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+      for (const key of DEFAULT_COLUMN_ORDER) {
+        if (!Object.hasOwn(raw, key)) continue;
+        const n = Number(raw[key]);
+        if (!Number.isFinite(n) || n < 0) continue;
+        const def = DIFF_COLUMNS[key];
+        out[key] = Math.max(def.minWidth, Math.min(def.maxWidth, Math.round(n)));
+      }
+    }
+    return out;
+  }
 
   const RULE_KINDS = [
     { kind: "find_replace", label: "Find & Replace" },
@@ -109,6 +178,8 @@
     lastRamBytes: null,
     ramTimer: 0,
     dragRuleIdx: -1,
+    colOrder: sanitizeColumnOrder(boot.config?.column_order),
+    colWidths: sanitizeColumnWidths(boot.config?.column_widths),
   };
 
   function postIpc(action, payload = {}) {
@@ -936,6 +1007,348 @@
     }
   }
 
+  function applyDiffColumns() {
+    const preview = document.getElementById("preview-view");
+    if (!preview) return;
+    const tracks = state.colOrder.map((key) => {
+      const w = state.colWidths[key];
+      return w ? `${w}px` : DIFF_COLUMNS[key].defaultTrack;
+    });
+    const minWidthPx = state.colOrder.reduce(
+      (sum, key) => sum + (state.colWidths[key] || DIFF_COLUMNS[key].minWidth),
+      0,
+    );
+    preview.style.setProperty("--diff-grid-cols", tracks.join(" "));
+    preview.style.setProperty("--diff-min-width", `${minWidthPx}px`);
+  }
+
+  function persistColumnOrder() {
+    state.config.column_order = [...state.colOrder];
+    postIpc("set_pref", { key: "column_order", value: state.colOrder });
+  }
+
+  function persistColumnWidths() {
+    state.config.column_widths = { ...state.colWidths };
+    postIpc("set_pref", { key: "column_widths", value: state.colWidths });
+  }
+
+  function isDefaultColumnLayout() {
+    const sameOrder =
+      state.colOrder.length === DEFAULT_COLUMN_ORDER.length &&
+      DEFAULT_COLUMN_ORDER.every((k, i) => state.colOrder[i] === k);
+    return sameOrder && Object.keys(state.colWidths).length === 0;
+  }
+
+  function moveDiffColumn(key, targetIdx, restoreFocus = false) {
+    const fromIdx = state.colOrder.indexOf(key);
+    if (fromIdx === -1) return;
+    const clampedTo = Math.max(0, Math.min(state.colOrder.length, targetIdx));
+    if (clampedTo === fromIdx || clampedTo === fromIdx + 1) return;
+    const next = [...state.colOrder];
+    next.splice(fromIdx, 1);
+    const insertIdx = clampedTo > fromIdx ? clampedTo - 1 : clampedTo;
+    next.splice(insertIdx, 0, key);
+    state.colOrder = next;
+    renderDiffHeader();
+    applyDiffColumns();
+    renderVirtualRows();
+    persistColumnOrder();
+    if (restoreFocus) {
+      document.getElementById(`diff-col-hdr-${key}`)?.focus({ preventScroll: true });
+    }
+  }
+
+  function setDiffColumnWidth(key, px, persist) {
+    const def = DIFF_COLUMNS[key];
+    if (!def) return;
+    const clamped = Math.max(def.minWidth, Math.min(def.maxWidth, Math.round(px)));
+    state.colWidths[key] = clamped;
+    applyDiffColumns();
+    if (persist) persistColumnWidths();
+  }
+
+  function resetDiffColumnWidth(key) {
+    if (!Object.hasOwn(state.colWidths, key)) return;
+    delete state.colWidths[key];
+    applyDiffColumns();
+    persistColumnWidths();
+  }
+
+  function resetAllDiffColumns() {
+    state.colOrder = [...DEFAULT_COLUMN_ORDER];
+    state.colWidths = {};
+    renderDiffHeader();
+    applyDiffColumns();
+    renderVirtualRows();
+    persistColumnOrder();
+    persistColumnWidths();
+  }
+
+  function openColumnMenu(key) {
+    if (!UI || typeof UI.openMenuPopover !== "function") return;
+    const idx = state.colOrder.indexOf(key);
+    if (idx === -1) return;
+    const def = DIFF_COLUMNS[key];
+    const label = tr(def.i18nKey, def.fallback);
+    UI.openMenuPopover({
+      kind: `col_${key}`,
+      anchorId: `diff-col-hdr-${key}`,
+      ariaLabel: `${label} column options`,
+      focusFirst: true,
+      items: [
+        {
+          label: "Move Left",
+          shortcut: "Alt+Shift+←",
+          disabled: idx === 0,
+          onClick: () => moveDiffColumn(key, idx - 1, true),
+        },
+        {
+          label: "Move Right",
+          shortcut: "Alt+Shift+→",
+          disabled: idx >= state.colOrder.length - 1,
+          onClick: () => moveDiffColumn(key, idx + 2, true),
+        },
+        {
+          label: "Reset Column Width",
+          shortcut: "Alt+0",
+          disabled: !Object.hasOwn(state.colWidths, key),
+          onClick: () => resetDiffColumnWidth(key),
+        },
+        { type: "divider" },
+        {
+          label: "Reset Columns",
+          disabled: isDefaultColumnLayout(),
+          onClick: () => resetAllDiffColumns(),
+        },
+      ],
+    });
+  }
+
+  function renderDiffHeader() {
+    const header = document.getElementById("diff-header");
+    if (!header) return;
+    header.textContent = "";
+
+    for (const key of state.colOrder) {
+      const def = DIFF_COLUMNS[key];
+      const label = tr(def.i18nKey, def.fallback);
+      const cell = el("div", `diff-cell diff-col-header col-${key}`);
+      cell.id = `diff-col-hdr-${key}`;
+      cell.setAttribute("role", "columnheader");
+      cell.setAttribute("tabindex", "0");
+      cell.dataset.col = key;
+      cell.title = "Drag to reorder column. Right-click for column options.";
+
+      const textSpan = el("span", "diff-col-label", label);
+      cell.appendChild(textSpan);
+
+      cell.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        openColumnMenu(key);
+      });
+
+      cell.addEventListener("keydown", (e) => {
+        if (e.target !== cell) return;
+        const idx = state.colOrder.indexOf(key);
+        if (e.altKey && e.shiftKey && e.key === "ArrowLeft") {
+          e.preventDefault();
+          if (idx > 0) moveDiffColumn(key, idx - 1, true);
+        } else if (e.altKey && e.shiftKey && e.key === "ArrowRight") {
+          e.preventDefault();
+          if (idx < state.colOrder.length - 1) moveDiffColumn(key, idx + 2, true);
+        } else if (e.altKey && !e.shiftKey && !e.ctrlKey && e.key === "ArrowLeft") {
+          e.preventDefault();
+          setDiffColumnWidth(key, cell.getBoundingClientRect().width - 16, true);
+        } else if (e.altKey && !e.shiftKey && !e.ctrlKey && e.key === "ArrowRight") {
+          e.preventDefault();
+          setDiffColumnWidth(key, cell.getBoundingClientRect().width + 16, true);
+        } else if (e.altKey && !e.shiftKey && !e.ctrlKey && e.key === "0") {
+          e.preventDefault();
+          resetDiffColumnWidth(key);
+        } else if ((e.shiftKey && e.key === "F10") || e.key === "ContextMenu") {
+          e.preventDefault();
+          openColumnMenu(key);
+        }
+      });
+
+      cell.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        if (e.target instanceof Element && e.target.closest(".diff-col-resizer")) return;
+        const startX = e.clientX;
+        let line = null;
+        let targetIdx = null;
+        const fromIdx = state.colOrder.indexOf(key);
+
+        const move = (ev) => {
+          if (!line) {
+            if (Math.abs(ev.clientX - startX) < 5) return;
+            line = el("div", "diff-col-drop-line");
+            cell.classList.add("is-dragging");
+            document.body.classList.add("col-moving");
+          }
+          const headers = Array.from(header.querySelectorAll(".diff-col-header"));
+          const rects = headers.map((h) => h.getBoundingClientRect());
+          targetIdx = rects.filter((r) => ev.clientX > r.left + r.width / 2).length;
+          if (targetIdx === fromIdx || targetIdx === fromIdx + 1) {
+            targetIdx = null;
+            line.remove();
+            return;
+          }
+          const scroller = document.getElementById("diff-scroll-wrap");
+          const wrapRect = scroller ? scroller.getBoundingClientRect() : header.getBoundingClientRect();
+          const x =
+            targetIdx < rects.length ? rects[targetIdx].left : rects[rects.length - 1].right;
+          line.style.left = `${Math.max(wrapRect.left, Math.min(wrapRect.right - 2, x - 1))}px`;
+          line.style.top = `${wrapRect.top}px`;
+          line.style.height = `${wrapRect.height}px`;
+          if (!line.isConnected) document.body.appendChild(line);
+        };
+
+        const done = (ev) => {
+          cell.removeEventListener("pointermove", move);
+          cell.removeEventListener("pointerup", done);
+          cell.removeEventListener("pointercancel", done);
+          window.removeEventListener("keydown", esc, true);
+          cell.classList.remove("is-dragging");
+          document.body.classList.remove("col-moving");
+          if (line) line.remove();
+          if (ev.type === "pointerup" && targetIdx !== null) {
+            moveDiffColumn(key, targetIdx, false);
+          }
+        };
+
+        const esc = (ev) => {
+          if (ev.key === "Escape") {
+            ev.preventDefault();
+            done(ev);
+          }
+        };
+
+        try {
+          cell.setPointerCapture(e.pointerId);
+        } catch (_err) {
+          // Ignore if pointer capture is unavailable in headless environments.
+        }
+        cell.addEventListener("pointermove", move);
+        cell.addEventListener("pointerup", done);
+        cell.addEventListener("pointercancel", done);
+        window.addEventListener("keydown", esc, true);
+      });
+
+      const grip = el("span", "diff-col-resizer");
+      grip.setAttribute("role", "separator");
+      grip.setAttribute("aria-orientation", "vertical");
+      grip.setAttribute("aria-label", `Resize ${label} column`);
+      grip.setAttribute("tabindex", "0");
+      grip.title = "Drag to resize column. Double-click to reset width.";
+
+      grip.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        e.stopPropagation();
+        e.preventDefault();
+        const startX = e.clientX;
+        const startW = cell.getBoundingClientRect().width;
+        let moved = false;
+
+        const move = (ev) => {
+          if (!moved && Math.abs(ev.clientX - startX) < 2) return;
+          moved = true;
+          setDiffColumnWidth(key, startW + (ev.clientX - startX), false);
+        };
+
+        const done = () => {
+          grip.removeEventListener("pointermove", move);
+          grip.removeEventListener("pointerup", done);
+          grip.removeEventListener("pointercancel", done);
+          grip.classList.remove("is-resizing");
+          document.body.classList.remove("col-resizing");
+          if (moved) persistColumnWidths();
+        };
+
+        try {
+          grip.setPointerCapture(e.pointerId);
+        } catch (_err) {
+          // Ignore if pointer capture is unavailable in headless environments.
+        }
+        grip.classList.add("is-resizing");
+        document.body.classList.add("col-resizing");
+        grip.addEventListener("pointermove", move);
+        grip.addEventListener("pointerup", done);
+        grip.addEventListener("pointercancel", done);
+      });
+
+      grip.addEventListener("dblclick", (e) => {
+        e.stopPropagation();
+        resetDiffColumnWidth(key);
+      });
+
+      grip.addEventListener("keydown", (e) => {
+        const step = e.shiftKey ? 48 : 16;
+        if (e.key === "ArrowLeft") {
+          e.preventDefault();
+          e.stopPropagation();
+          setDiffColumnWidth(key, cell.getBoundingClientRect().width - step, true);
+        } else if (e.key === "ArrowRight") {
+          e.preventDefault();
+          e.stopPropagation();
+          setDiffColumnWidth(key, cell.getBoundingClientRect().width + step, true);
+        } else if (e.key === "Home" || e.key === "0") {
+          e.preventDefault();
+          e.stopPropagation();
+          resetDiffColumnWidth(key);
+        }
+      });
+
+      cell.appendChild(grip);
+      header.appendChild(cell);
+    }
+  }
+
+  function buildDiffCell(colKey, row) {
+    if (colKey === "state") {
+      const stateCell = el("div", "diff-cell col-state");
+      const [sym, label] = statusBadgeMeta(row.status);
+      stateCell.appendChild(el("span", `status-badge ${row.status}`, `${sym} ${label}`));
+      return stateCell;
+    }
+    if (colKey === "before") {
+      const beforeCell = el("div", "diff-cell col-before");
+      if (row.rel_dir) {
+        beforeCell.appendChild(el("span", "diff-dir-prefix", `${row.rel_dir}/`));
+      }
+      beforeCell.appendChild(document.createTextNode(row.old_name));
+      if (row.has_bidi) {
+        beforeCell.appendChild(el("span", "bidi-badge", "BiDi"));
+      }
+      beforeCell.title = row.rel_dir ? `${row.rel_dir}/${row.old_name}` : row.old_name;
+      return beforeCell;
+    }
+    if (colKey === "after") {
+      const afterCell = el(
+        "div",
+        row.status === "error"
+          ? "diff-cell col-after errored"
+          : row.status === "cycle" || row.status === "case_only"
+            ? "diff-cell col-after special"
+            : row.status === "planned"
+              ? "diff-cell col-after changed"
+              : "diff-cell col-after",
+      );
+      afterCell.textContent = row.new_name;
+      afterCell.title = row.new_name;
+      return afterCell;
+    }
+    const notesCell = el("div", "diff-cell col-notes");
+    if (Array.isArray(row.issues) && row.issues.length > 0) {
+      const msg = row.issues.map((iss) => iss.message).join(" · ");
+      notesCell.textContent = msg;
+      notesCell.title = msg;
+    } else if (row.via_staging) {
+      notesCell.textContent = "Two-phase safe staging";
+    }
+    return notesCell;
+  }
+
   function renderVirtualRows() {
     const scroller = document.getElementById("diff-scroll-wrap");
     const spacer = document.getElementById("diff-spacer");
@@ -953,7 +1366,7 @@
     }
 
     const scrollTop = scroller.scrollTop;
-    const viewHeight = scroller.clientHeight || 500;
+    const viewHeight = Math.max(100, (scroller.clientHeight || 500) - HEADER_HEIGHT);
     const firstVisible = Math.floor(scrollTop / ROW_HEIGHT);
     const visibleCount = Math.ceil(viewHeight / ROW_HEIGHT);
     const startIdx = Math.max(0, firstVisible - OVERSCAN);
@@ -978,46 +1391,9 @@
       );
       rowEl.setAttribute("role", "row");
 
-      const stateCell = el("div", "diff-cell col-state");
-      const [sym, label] = statusBadgeMeta(row.status);
-      stateCell.appendChild(el("span", `status-badge ${row.status}`, `${sym} ${label}`));
-
-      const beforeCell = el("div", "diff-cell col-before");
-      if (row.rel_dir) {
-        beforeCell.appendChild(el("span", "diff-dir-prefix", `${row.rel_dir}/`));
+      for (const colKey of state.colOrder) {
+        rowEl.appendChild(buildDiffCell(colKey, row));
       }
-      beforeCell.appendChild(document.createTextNode(row.old_name));
-      if (row.has_bidi) {
-        beforeCell.appendChild(el("span", "bidi-badge", "BiDi"));
-      }
-      beforeCell.title = row.rel_dir ? `${row.rel_dir}/${row.old_name}` : row.old_name;
-
-      const afterCell = el(
-        "div",
-        row.status === "error"
-          ? "diff-cell col-after errored"
-          : row.status === "cycle" || row.status === "case_only"
-            ? "diff-cell col-after special"
-            : row.status === "planned"
-              ? "diff-cell col-after changed"
-              : "diff-cell col-after",
-      );
-      afterCell.textContent = row.new_name;
-      afterCell.title = row.new_name;
-
-      const notesCell = el("div", "diff-cell col-notes");
-      if (Array.isArray(row.issues) && row.issues.length > 0) {
-        const msg = row.issues.map((iss) => iss.message).join(" · ");
-        notesCell.textContent = msg;
-        notesCell.title = msg;
-      } else if (row.via_staging) {
-        notesCell.textContent = "Two-phase safe staging";
-      }
-
-      rowEl.appendChild(stateCell);
-      rowEl.appendChild(beforeCell);
-      rowEl.appendChild(afterCell);
-      rowEl.appendChild(notesCell);
       frag.appendChild(rowEl);
     }
     viewport.textContent = "";
@@ -1587,6 +1963,13 @@
           {
             badge: cmdBadge,
             mode: "commands",
+            title: "Reset Columns",
+            sub: "",
+            run: () => resetAllDiffColumns(),
+          },
+          {
+            badge: cmdBadge,
+            mode: "commands",
             title: tr("caelrename.menu.always_on_top", "Always on Top"),
             sub: "Ctrl+Shift+P",
             run: () => postIpc("toggle_always_on_top"),
@@ -1749,6 +2132,11 @@
           shortcut: "Ctrl+0",
           shortcutAria: "Control+0",
           onClick: () => setZoom(100),
+        },
+        {
+          label: "Reset Columns",
+          disabled: isDefaultColumnLayout(),
+          onClick: () => resetAllDiffColumns(),
         },
         { type: "divider" },
         { type: "section", label: tr("caelrename.menu.theme_mode", "Theme Mode") },
@@ -2145,7 +2533,19 @@
       case "config_updated": {
         if (msg.config) {
           const prevRam = state.config.show_ram_metrics;
+          const prevOrder = JSON.stringify(state.colOrder);
+          const prevWidths = JSON.stringify(state.colWidths);
           state.config = { ...state.config, ...msg.config };
+          state.colOrder = sanitizeColumnOrder(state.config.column_order);
+          state.colWidths = sanitizeColumnWidths(state.config.column_widths);
+          if (
+            prevOrder !== JSON.stringify(state.colOrder) ||
+            prevWidths !== JSON.stringify(state.colWidths)
+          ) {
+            renderDiffHeader();
+            applyDiffColumns();
+            renderVirtualRows();
+          }
           applyZoomScale();
           if (UI && typeof UI.applyFontPreferences === "function") {
             UI.applyFontPreferences({
@@ -2172,6 +2572,8 @@
           document.documentElement.lang = I18n.getLocale();
           document.documentElement.dir = I18n.getDir();
           I18n.applyDom(document);
+          renderDiffHeader();
+          applyDiffColumns();
           renderToolbar();
           renderSummaryBar();
           renderStatusBar();
@@ -2230,6 +2632,8 @@
       UI.syncUserFontFaces(state.userFonts.faces || []);
     }
     renderToolbar();
+    renderDiffHeader();
+    applyDiffColumns();
     renderPresetOptions();
     renderRules();
     renderRecentDirs();

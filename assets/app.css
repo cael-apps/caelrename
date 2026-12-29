@@ -592,20 +592,115 @@
 /* Virtualized Diff Grid (explicitly LTR for filenames & technical diffs) */
 .diff-grid-row {
   display: grid;
-  grid-template-columns: 110px minmax(0, 1fr) minmax(0, 1fr) minmax(160px, 0.9fr);
+  grid-template-columns: var(--diff-grid-cols, 110px minmax(180px, 1fr) minmax(180px, 1fr) minmax(160px, 0.9fr));
   align-items: center;
-  min-width: 0;
+  min-width: var(--diff-min-width, 100%);
+  width: 100%;
+  box-sizing: border-box;
   border-bottom: 1px solid var(--border-muted);
   font-size: calc(12px * var(--zoom-scale));
 }
 
 .diff-grid-header {
+  position: sticky;
+  top: 0;
+  z-index: 4;
   height: 28px;
   font-weight: 600;
   background: var(--bg-toolbar);
   border-bottom: 1px solid var(--border);
   color: var(--text-muted);
-  padding-inline-end: 10px;
+  user-select: none;
+}
+
+.diff-col-header {
+  position: relative;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  cursor: grab;
+  padding-inline-end: 12px;
+  border-inline-end: 1px solid var(--border-muted);
+}
+
+.diff-col-header:last-child {
+  border-inline-end: 0;
+}
+
+.diff-col-header:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.diff-col-header.is-dragging {
+  opacity: 0.45;
+  cursor: grabbing;
+}
+
+.diff-col-header:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.diff-col-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.diff-col-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 7px;
+  cursor: col-resize;
+  z-index: 2;
+  touch-action: none;
+}
+
+.diff-col-resizer::after {
+  content: "";
+  position: absolute;
+  right: 1px;
+  top: 4px;
+  bottom: 4px;
+  width: 2px;
+  border-radius: 1px;
+  background: transparent;
+}
+
+.diff-col-resizer:hover::after,
+.diff-col-resizer:focus-visible::after,
+.diff-col-resizer.is-resizing::after {
+  background: var(--accent);
+}
+
+.diff-col-resizer:focus-visible {
+  outline: none;
+}
+
+.diff-col-drop-line {
+  position: fixed;
+  width: 2px;
+  background: var(--accent);
+  pointer-events: none;
+  z-index: 40;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+body.col-resizing,
+body.col-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+
+body.col-moving,
+body.col-moving * {
+  cursor: grabbing !important;
+  user-select: none !important;
 }
 
 .diff-scroll-wrap {
@@ -619,8 +714,9 @@
 
 .diff-spacer {
   position: relative;
+  min-width: var(--diff-min-width, 100%);
   width: 100%;
-  min-height: 100%;
+  min-height: calc(100% - 28px);
 }
 
 .diff-viewport {

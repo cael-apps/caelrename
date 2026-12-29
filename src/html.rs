@@ -287,13 +287,13 @@ pub fn build_index_html(
           </div>
         </div>
 
-        <div id="diff-header" class="diff-grid-row diff-grid-header" dir="ltr" role="row">
-          <div class="diff-cell col-state" data-i18n="caelrename.table.col_state">{col_state}</div>
-          <div class="diff-cell col-before" data-i18n="caelrename.table.col_before">{col_before}</div>
-          <div class="diff-cell col-after" data-i18n="caelrename.table.col_after">{col_after}</div>
-          <div class="diff-cell col-notes" data-i18n="caelrename.table.col_notes">{col_notes}</div>
-        </div>
         <div id="diff-scroll-wrap" class="diff-scroll-wrap" dir="ltr" tabindex="0" role="region" aria-label="Before and after rename preview">
+          <div id="diff-header" class="diff-grid-row diff-grid-header" dir="ltr" role="row">
+            <div class="diff-cell diff-col-header col-state" data-col="state" data-i18n="caelrename.table.col_state">{col_state}</div>
+            <div class="diff-cell diff-col-header col-before" data-col="before" data-i18n="caelrename.table.col_before">{col_before}</div>
+            <div class="diff-cell diff-col-header col-after" data-col="after" data-i18n="caelrename.table.col_after">{col_after}</div>
+            <div class="diff-cell diff-col-header col-notes" data-col="notes" data-i18n="caelrename.table.col_notes">{col_notes}</div>
+          </div>
           <div id="diff-spacer" class="diff-spacer">
             <div id="diff-viewport" class="diff-viewport"></div>
           </div>

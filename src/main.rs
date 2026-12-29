@@ -26,8 +26,8 @@ use cael_shell::window::{
     build_zero_flash_window, toggle_always_on_top, window_hwnd, ZeroFlashWindowOptions,
 };
 use caelrename::config::{
-    AppConfig, MAX_JOURNAL_ENTRIES, MAX_SIDEBAR_WIDTH, MAX_ZOOM_PERCENT, MIN_JOURNAL_ENTRIES,
-    MIN_SIDEBAR_WIDTH, MIN_ZOOM_PERCENT,
+    sanitize_column_order, sanitize_column_widths, AppConfig, MAX_JOURNAL_ENTRIES,
+    MAX_SIDEBAR_WIDTH, MAX_ZOOM_PERCENT, MIN_JOURNAL_ENTRIES, MIN_SIDEBAR_WIDTH, MIN_ZOOM_PERCENT,
 };
 use caelrename::executor::{execute_plan, execute_undo_tx};
 use caelrename::html::{build_index_html, render_theme_style_payload};
@@ -1335,6 +1335,37 @@ fn main() {
                                     if let Some(n) = value.as_u64() {
                                         cfg.zoom_percent =
                                             (n as u32).clamp(MIN_ZOOM_PERCENT, MAX_ZOOM_PERCENT);
+                                    }
+                                }
+                                "column_order" => {
+                                    if let Some(arr) = value.as_array() {
+                                        let items: Vec<String> = arr
+                                            .iter()
+                                            .filter_map(|v| v.as_str().map(str::to_string))
+                                            .collect();
+                                        cfg.column_order = sanitize_column_order(&items);
+                                    }
+                                }
+                                "column_widths" => {
+                                    if let Some(obj) = value.as_object() {
+                                        let mut parsed = std::collections::BTreeMap::new();
+                                        for (k, v) in obj {
+                                            let width = if let Some(u) = v.as_u64() {
+                                                Some(u.min(u32::MAX as u64) as u32)
+                                            } else if let Some(f) = v.as_f64() {
+                                                if f.is_finite() && f >= 0.0 {
+                                                    Some(f.round().min(u32::MAX as f64) as u32)
+                                                } else {
+                                                    None
+                                                }
+                                            } else {
+                                                None
+                                            };
+                                            if let Some(w) = width {
+                                                parsed.insert(k.clone(), w);
+                                            }
+                                        }
+                                        cfg.column_widths = sanitize_column_widths(&parsed);
                                     }
                                 }
                                 _ => {}
