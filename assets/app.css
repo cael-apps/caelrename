@@ -487,6 +487,17 @@
   gap: 8px;
 }
 
+.rescan-btn {
+  padding: 0 5px;
+  height: 24px;
+  min-width: 24px;
+  flex-shrink: 0;
+}
+
+.rescan-btn:hover:not(:disabled) {
+  border-color: var(--border);
+}
+
 .toggle-chip {
   display: inline-flex;
   align-items: center;

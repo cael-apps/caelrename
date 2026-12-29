@@ -117,6 +117,15 @@
     }
   }
 
+  function triggerRescan() {
+    if (!state.folderLoaded) return;
+    const btn = document.getElementById("btn-rescan");
+    if (btn && UI && typeof UI.spinIconButton === "function") {
+      UI.spinIconButton(btn);
+    }
+    postIpc("rescan");
+  }
+
   function el(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -1524,7 +1533,7 @@
             mode: "commands",
             title: tr("caelrename.menu.rescan", "Rescan Folder"),
             sub: "Ctrl+R",
-            run: () => postIpc("rescan"),
+            run: () => triggerRescan(),
           },
           {
             badge: cmdBadge,
@@ -1635,10 +1644,7 @@
           shortcut: "Ctrl+R",
           shortcutAria: "Control+R",
           disabled: !state.folderLoaded,
-          onClick: () => {
-            UI.spinIconButton(document.getElementById("btn-rescan"));
-            postIpc("rescan");
-          },
+          onClick: () => triggerRescan(),
         },
         { type: "divider" },
         { type: "section", label: tr("caelrename.menu.recent_folders", "Recent Folders") },
@@ -1832,26 +1838,7 @@
       onOpenMenu: openMenu,
       onCommands: () => openPalette(),
       onAbout: () => openAbout(),
-      quickActions: [
-        {
-          id: "btn-open-folder",
-          icon: "folder",
-          title: tr("caelrename.toolbar.open_folder_title", "Open Folder (Ctrl+O)"),
-          ariaLabel: tr("caelrename.menu.open_folder", "Open Folder…"),
-          onClick: () => postIpc("choose_folder"),
-        },
-        {
-          id: "btn-rescan",
-          icon: "reload",
-          title: tr("caelrename.toolbar.rescan_title", "Rescan (Ctrl+R)"),
-          ariaLabel: tr("caelrename.menu.rescan", "Rescan Folder"),
-          disabled: !state.folderLoaded,
-          onClick: (e) => {
-            UI.spinIconButton(e.currentTarget);
-            postIpc("rescan");
-          },
-        },
-      ],
+      quickActions: [],
       zoom: {
         percent: clampZoom(state.config.zoom_percent),
         onOut: () => setZoom(state.config.zoom_percent - 10),
@@ -1946,6 +1933,12 @@
       if (presetSel && presetSel.value) postIpc("delete_preset", { id: presetSel.value });
     });
 
+    const btnRescan = document.getElementById("btn-rescan");
+    if (btnRescan) {
+      btnRescan.disabled = !state.folderLoaded;
+      btnRescan.addEventListener("click", () => triggerRescan());
+    }
+
     const chkRec = document.getElementById("chk-recursive");
     const chkFld = document.getElementById("chk-include-folders");
     const chkHid = document.getElementById("chk-show-hidden");
@@ -1976,6 +1969,7 @@
         state.filterDebounce = 0;
         const scroller = document.getElementById("diff-scroll-wrap");
         if (scroller) scroller.scrollTop = 0;
+        state.lastRequestedOffset = -1;
         sendPreviewQuery(0);
       }, 120);
     });
@@ -1985,6 +1979,7 @@
       state.filterStatus = filterStatus.value;
       const scroller = document.getElementById("diff-scroll-wrap");
       if (scroller) scroller.scrollTop = 0;
+      state.lastRequestedOffset = -1;
       sendPreviewQuery(0);
     });
 
@@ -1999,7 +1994,7 @@
     if (UI && typeof UI.wireGlobalShortcuts === "function") {
       UI.wireGlobalShortcuts({
         onOpen: () => postIpc("choose_folder"),
-        onReload: () => postIpc("rescan"),
+        onReload: () => triggerRescan(),
         onPreferences: () => openPreferences(),
         onCommandPalette: () => openPalette(),
         onFind: () => document.getElementById("filter-text")?.focus(),
@@ -2050,6 +2045,8 @@
         document.getElementById("preview-view")?.classList.remove("hidden");
         const pathEl = document.getElementById("active-folder-path");
         if (pathEl) pathEl.textContent = msg.root_display;
+        const rescanBtn = document.getElementById("btn-rescan");
+        if (rescanBtn) rescanBtn.disabled = false;
         renderSummaryBar();
         renderVirtualRows();
         renderToolbar();

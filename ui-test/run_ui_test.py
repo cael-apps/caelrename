@@ -57,7 +57,9 @@ def run_suite(shell_dir: Path) -> int:
             sess.step("boot welcome state, ready handshake, strict CSP, Atkinson fonts")
             sess.wait_js(page, "() => window.__MOCK.calls.some(c => c.action === 'ready')")
             assert page.locator("#empty-state").is_visible()
-            assert page.locator("#btn-rescan svg").count() == 1
+            assert page.locator("#toolbar #btn-open-folder").count() == 0
+            assert page.locator("#toolbar #btn-rescan").count() == 0
+            assert page.locator("#preview-view .scope-toggles #btn-rescan svg").count() == 1
             conf.assert_atkinson_fonts_loaded(page, ui_selector="#toolbar", expect_mono=True)
             conf.assert_no_raw_i18n_leaks(page, extra_prefixes=("caelrename",))
 
@@ -86,17 +88,21 @@ def run_suite(shell_dir: Path) -> int:
             page.locator(".palette-item").first.click()
             sess.wait_js(page, "() => window.__MOCK.calls.some(c => c.action === 'set_pref' && c.key === 'color_theme' && c.value === 'nord')")
 
-            sess.step("About modal shows 0.1.0 and omits Check for Updates")
+            sess.step("About modal shows 0.1.0 and Check for Updates")
             page.click("#btn-menu-about")
             sess.wait_js(page, "() => !document.getElementById('about-modal').classList.contains('hidden')")
             assert "0.1.0" in page.locator("#about-modal").inner_text()
-            assert page.locator("#btn-check-updates").count() == 0
+            assert page.locator("#btn-check-updates").count() == 1
             page.keyboard.press("Escape")
             sess.wait_js(page, "() => document.getElementById('about-modal').classList.contains('hidden')")
 
-            sess.step("folder_loaded, rule stack add, and preset load")
+            sess.step("folder_loaded, subbar rescan, rule stack add, and preset load")
             page.evaluate("() => window.__MOCK.emitFolderLoaded()")
             sess.wait_js(page, "() => !document.getElementById('preview-view').classList.contains('hidden')")
+            assert page.locator("#preview-view .scope-toggles #btn-rescan").is_visible()
+            assert page.locator("#preview-view .scope-toggles #btn-rescan").is_enabled()
+            page.click("#btn-rescan")
+            sess.wait_js(page, "() => window.__MOCK.calls.some(c => c.action === 'rescan')")
             assert page.locator("#diff-viewport .diff-row").count() == 4
             page.click("#btn-add-rule")
             sess.wait_js(page, "() => document.querySelectorAll('#rule-stack .rule-card').length === 1")

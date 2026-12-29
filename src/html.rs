@@ -173,6 +173,8 @@ pub fn build_index_html(
     let col_before = t("caelrename.table.col_before");
     let col_after = t("caelrename.table.col_after");
     let col_notes = t("caelrename.table.col_notes");
+    let rescan_title = t("caelrename.toolbar.rescan_title");
+    let rescan_aria = t("caelrename.menu.rescan");
     let scope_recursive = t("caelrename.scope.recursive");
     let scope_folders = t("caelrename.scope.include_folders");
     let scope_hidden = t("caelrename.scope.show_hidden");
@@ -257,6 +259,7 @@ pub fn build_index_html(
             <bdi id="active-folder-path" class="active-folder-path cael-ltr-isolate" dir="ltr"></bdi>
           </div>
           <div class="scope-toggles">
+            <button type="button" class="tb-btn rescan-btn" id="btn-rescan" title="{rescan_title}" aria-label="{rescan_aria}" data-i18n-title="caelrename.toolbar.rescan_title" data-i18n-aria-label="caelrename.menu.rescan" disabled><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false"><path d="M1.705 8.005a.75.75 0 0 1 .834.656 5.5 5.5 0 0 0 9.592 2.97l-1.204-1.204a.25.25 0 0 1 .177-.427h3.646a.25.25 0 0 1 .25.25v3.646a.25.25 0 0 1-.427.177l-1.38-1.38A7.002 7.002 0 0 1 1.05 8.84a.75.75 0 0 1 .656-.834ZM8 2.5a5.487 5.487 0 0 0-4.131 1.869l1.204 1.204A.25.25 0 0 1 4.896 6H1.25A.25.25 0 0 1 1 5.75V2.104a.25.25 0 0 1 .427-.177l1.38 1.38A7.002 7.002 0 0 1 14.95 7.16a.75.75 0 0 1-1.49.178A5.5 5.5 0 0 0 8 2.5Z"/></svg></button>
             <label class="toggle-chip"><input type="checkbox" id="chk-recursive"><span data-i18n="caelrename.scope.recursive">{scope_recursive}</span></label>
             <label class="toggle-chip"><input type="checkbox" id="chk-include-folders"><span data-i18n="caelrename.scope.include_folders">{scope_folders}</span></label>
             <label class="toggle-chip"><input type="checkbox" id="chk-show-hidden"><span data-i18n="caelrename.scope.show_hidden">{scope_hidden}</span></label>
