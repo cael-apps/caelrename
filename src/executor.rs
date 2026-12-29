@@ -57,9 +57,9 @@ fn make_stage_name(tx_id: &str, idx: usize) -> String {
     format!(".caelrename-stage-{tx_id}-{idx}-{tag:08x}.tmp")
 }
 
-/// Validates that a single filename segment contains no path escapes, separators, ADS colons,
-/// or Windows reserved device names.
-fn verify_confined_segment(name: &RawOsString) -> io::Result<()> {
+/// Validates that a single filename segment contains no path escapes, separators, control
+/// characters, illegal Windows characters, ADS colons, or Windows reserved device names.
+pub(crate) fn verify_confined_segment(name: &RawOsString) -> io::Result<()> {
     let os = name.to_os_string();
     let p = Path::new(&os);
     let mut comps = p.components();
@@ -68,6 +68,8 @@ fn verify_confined_segment(name: &RawOsString) -> io::Result<()> {
             if let Some(s) = seg.to_str() {
                 if s.contains(':')
                     || s.contains('\0')
+                    || s.chars()
+                        .any(|c| c.is_control() || matches!(c, '<' | '>' | '"' | '|' | '?' | '*'))
                     || s.ends_with('.')
                     || s.ends_with(' ')
                     || cael_core::storage::is_windows_reserved_name(s)
@@ -85,6 +87,14 @@ fn verify_confined_segment(name: &RawOsString) -> io::Result<()> {
             "Unsafe filename segment rejected.",
         )),
     }
+}
+
+/// Validates every component of a relative directory path stays strictly confined.
+pub(crate) fn verify_confined_rel_dir(rel_dir: &RawRelDir) -> io::Result<()> {
+    for part in &rel_dir.parts {
+        verify_confined_segment(part)?;
+    }
+    Ok(())
 }
 
 fn verify_safe_root(root: &Path) -> io::Result<()> {
@@ -249,9 +259,10 @@ where
     let _ = case_sensitive_fs;
     let tx_id = generate_tx_id();
 
-    // Validate segment confinement for all steps up front (does not touch disk yet).
+    // Validate segment confinement (including relative parent path parts) for all steps up front.
     for (idx, step) in steps.iter().enumerate() {
-        if let Err(e) = verify_confined_segment(&step.old_name)
+        if let Err(e) = verify_confined_rel_dir(&step.rel_dir)
+            .and_then(|()| verify_confined_segment(&step.old_name))
             .and_then(|()| verify_confined_segment(&step.new_name))
         {
             return Err(TxError {
@@ -297,6 +308,45 @@ where
                         rollback_errors: rb_errs,
                     })
                 };
+            if !step.rel_dir.parts.is_empty() {
+                let parent_dir = root.join(&parent_rel);
+                if is_unc_or_device_path_str(&parent_dir.to_string_lossy())
+                    || has_ntfs_ads_colon(&parent_dir)
+                    || symlink_targets_unc(&parent_dir)
+                    || cael_core::util::has_relative_symlink_component(root, &parent_dir)
+                {
+                    return fail(
+                        "Blocked unsafe parent directory path.",
+                        strip_bidi_controls(&step.rel_dir.to_lossy_display()),
+                        &completed,
+                        &mut rename_fn,
+                    );
+                }
+                let parent_meta = match std::fs::symlink_metadata(&parent_dir) {
+                    Ok(m) => m,
+                    Err(e) => {
+                        return fail(
+                            "Parent directory is missing or inaccessible.",
+                            format!(
+                                "{}: {e}",
+                                strip_bidi_controls(&step.rel_dir.to_lossy_display())
+                            ),
+                            &completed,
+                            &mut rename_fn,
+                        );
+                    }
+                };
+                if is_symlink_or_reparse_path(&parent_dir, &parent_meta)
+                    || !parent_meta.file_type().is_dir()
+                {
+                    return fail(
+                        "Refusing to traverse symbolic link or non-directory parent.",
+                        strip_bidi_controls(&step.rel_dir.to_lossy_display()),
+                        &completed,
+                        &mut rename_fn,
+                    );
+                }
+            }
             if is_unc_or_device_path_str(&src.to_string_lossy())
                 || has_ntfs_ads_colon(&src)
                 || symlink_targets_unc(&src)

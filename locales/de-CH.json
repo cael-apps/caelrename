@@ -1,0 +1,14 @@
+{
+  "_meta": {
+    "code": "de-CH",
+    "name": "German (Switzerland)",
+    "nativeName": "Deutsch (Schweiz)",
+    "dir": "ltr",
+    "fallback": "de-DE"
+  },
+  "strings": {
+    "caelrename.menu.zoom_in": "Vergrössern",
+    "caelrename.toolbar.rescan_title": "Neu scannen (Ctrl+R)",
+    "caelrename.prefs.show_ram_metrics_desc": "Standardmässig deaktiviert; bei Deaktivierung erfolgt keine Abfrage."
+  }
+}

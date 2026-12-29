@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 pub const MAX_RULES: usize = 64;
 pub const MAX_REGEX_PATTERN_LEN: usize = 512;
+pub const MAX_RULE_FIELD_CHARS: usize = 512;
 pub const MAX_REGEX_SIZE_BYTES: usize = 1024 * 1024;
 pub const MAX_OUTPUT_NAME_BYTES: usize = 1024;
 
@@ -179,6 +180,7 @@ enum CompiledRule {
         find: String,
         replace: String,
         case_sensitive: bool,
+        ci_regex: Option<regex::Regex>,
         target: RuleTarget,
     },
     RegexReplace {
@@ -234,6 +236,7 @@ impl CompiledPipeline {
             if !rule.enabled {
                 continue;
             }
+            let too_long = |s: &str| s.chars().count() > MAX_RULE_FIELD_CHARS;
             match &rule.spec {
                 RuleKind::FindReplace {
                     find,
@@ -241,14 +244,43 @@ impl CompiledPipeline {
                     case_sensitive,
                     target,
                 } => {
-                    if !find.is_empty() {
-                        compiled.push(CompiledRule::FindReplace {
-                            find: find.clone(),
-                            replace: replace.clone(),
-                            case_sensitive: *case_sensitive,
-                            target: *target,
-                        });
+                    if find.is_empty() {
+                        continue;
                     }
+                    if too_long(find) || too_long(replace) {
+                        errors.push(RuleCompileError {
+                            rule_id: rule.id.clone(),
+                            message: format!(
+                                "Find/replace fields exceed {MAX_RULE_FIELD_CHARS} characters."
+                            ),
+                        });
+                        continue;
+                    }
+                    let ci_regex = if *case_sensitive {
+                        None
+                    } else {
+                        match RegexBuilder::new(&regex::escape(find))
+                            .case_insensitive(true)
+                            .size_limit(MAX_REGEX_SIZE_BYTES)
+                            .build()
+                        {
+                            Ok(re) => Some(re),
+                            Err(err) => {
+                                errors.push(RuleCompileError {
+                                    rule_id: rule.id.clone(),
+                                    message: err.to_string(),
+                                });
+                                continue;
+                            }
+                        }
+                    };
+                    compiled.push(CompiledRule::FindReplace {
+                        find: find.clone(),
+                        replace: replace.clone(),
+                        case_sensitive: *case_sensitive,
+                        ci_regex,
+                        target: *target,
+                    });
                 }
                 RuleKind::RegexReplace {
                     pattern,
@@ -259,11 +291,11 @@ impl CompiledPipeline {
                     if pattern.is_empty() {
                         continue;
                     }
-                    if pattern.chars().count() > MAX_REGEX_PATTERN_LEN {
+                    if pattern.chars().count() > MAX_REGEX_PATTERN_LEN || too_long(replace) {
                         errors.push(RuleCompileError {
                             rule_id: rule.id.clone(),
                             message: format!(
-                                "Regex pattern exceeds {MAX_REGEX_PATTERN_LEN} characters."
+                                "Regex pattern or replacement exceeds {MAX_REGEX_PATTERN_LEN} characters."
                             ),
                         });
                         continue;
@@ -298,6 +330,15 @@ impl CompiledPipeline {
                     position,
                     separator,
                 } => {
+                    if too_long(separator) {
+                        errors.push(RuleCompileError {
+                            rule_id: rule.id.clone(),
+                            message: format!(
+                                "Counter separator exceeds {MAX_RULE_FIELD_CHARS} characters."
+                            ),
+                        });
+                        continue;
+                    }
                     compiled.push(CompiledRule::Counter {
                         start: *start,
                         step: *step,
@@ -316,6 +357,15 @@ impl CompiledPipeline {
                     pad_char,
                     target,
                 } => {
+                    if too_long(trim_chars) {
+                        errors.push(RuleCompileError {
+                            rule_id: rule.id.clone(),
+                            message: format!(
+                                "Trim characters exceed {MAX_RULE_FIELD_CHARS} characters."
+                            ),
+                        });
+                        continue;
+                    }
                     let ch = pad_char.chars().next().unwrap_or('0');
                     compiled.push(CompiledRule::TrimPadSlice {
                         trim_whitespace: *trim_whitespace,
@@ -329,6 +379,15 @@ impl CompiledPipeline {
                     });
                 }
                 RuleKind::Extension { mode, value } => {
+                    if too_long(value) {
+                        errors.push(RuleCompileError {
+                            rule_id: rule.id.clone(),
+                            message: format!(
+                                "Extension value exceeds {MAX_RULE_FIELD_CHARS} characters."
+                            ),
+                        });
+                        continue;
+                    }
                     compiled.push(CompiledRule::Extension {
                         mode: *mode,
                         value: value.clone(),
@@ -339,6 +398,15 @@ impl CompiledPipeline {
                     position,
                     separator,
                 } => {
+                    if too_long(template) || too_long(separator) {
+                        errors.push(RuleCompileError {
+                            rule_id: rule.id.clone(),
+                            message: format!(
+                                "Template or separator exceeds {MAX_RULE_FIELD_CHARS} characters."
+                            ),
+                        });
+                        continue;
+                    }
                     let (exif, audio) = crate::tags::templates_need_media_tags(template);
                     needs_exif |= exif;
                     needs_audio |= audio;
@@ -353,6 +421,15 @@ impl CompiledPipeline {
                     collapse_spaces,
                     target,
                 } => {
+                    if too_long(chars) {
+                        errors.push(RuleCompileError {
+                            rule_id: rule.id.clone(),
+                            message: format!(
+                                "Remove-characters field exceeds {MAX_RULE_FIELD_CHARS} characters."
+                            ),
+                        });
+                        continue;
+                    }
                     compiled.push(CompiledRule::RemoveChars {
                         chars: chars.chars().collect(),
                         collapse_spaces: *collapse_spaces,
@@ -396,9 +473,17 @@ impl CompiledPipeline {
                     find,
                     replace,
                     case_sensitive,
+                    ci_regex,
                     target,
                 } => apply_to_target(&stem, &ext, is_dir, *target, |s| {
-                    replace_literal(s, find, replace, *case_sensitive)
+                    if *case_sensitive {
+                        s.replace(find.as_str(), replace.as_str())
+                    } else if let Some(re) = ci_regex {
+                        re.replace_all(s, regex::NoExpand(replace.as_str()))
+                            .into_owned()
+                    } else {
+                        s.to_string()
+                    }
                 }),
                 CompiledRule::RegexReplace {
                     regex,
@@ -622,24 +707,6 @@ fn truncate_utf8_boundary(s: &str, max_bytes: usize) -> &str {
         end -= 1;
     }
     &s[..end]
-}
-
-fn replace_literal(input: &str, find: &str, replace: &str, case_sensitive: bool) -> String {
-    if find.is_empty() {
-        return input.to_string();
-    }
-    if case_sensitive {
-        return input.replace(find, replace);
-    }
-    // Linear Unicode-safe case-insensitive literal replacement using regex::escape.
-    match RegexBuilder::new(&regex::escape(find))
-        .case_insensitive(true)
-        .size_limit(MAX_REGEX_SIZE_BYTES)
-        .build()
-    {
-        Ok(re) => re.replace_all(input, regex::NoExpand(replace)).into_owned(),
-        Err(_) => input.to_string(),
-    }
 }
 
 fn apply_case(input: &str, mode: CaseMode) -> String {

@@ -1,6 +1,6 @@
 use cael_core::util::{
     has_ntfs_ads_colon, is_symlink_or_reparse_path, is_unc_or_device_path_str, open_nofollow,
-    symlink_targets_unc,
+    strip_bidi_controls, symlink_targets_unc,
 };
 use lofty::config::ParseOptions;
 use lofty::file::{AudioFile, TaggedFileExt};
@@ -8,7 +8,7 @@ use lofty::probe::Probe;
 use lofty::tag::Accessor;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::io::BufReader;
+use std::io::{BufReader, Read};
 use std::path::Path;
 use std::time::SystemTime;
 use time::format_description::FormatItem;
@@ -36,7 +36,10 @@ pub struct FileTags {
     pub created_epoch: Option<i64>,
     pub exif: HashMap<String, String>,
     pub audio: HashMap<String, String>,
-    pub media_loaded: bool,
+    #[serde(default)]
+    pub exif_loaded: bool,
+    #[serde(default)]
+    pub audio_loaded: bool,
 }
 
 impl FileTags {
@@ -51,7 +54,8 @@ impl FileTags {
             created_epoch: created.and_then(to_epoch),
             exif: HashMap::new(),
             audio: HashMap::new(),
-            media_loaded: false,
+            exif_loaded: false,
+            audio_loaded: false,
         }
     }
 
@@ -191,7 +195,8 @@ pub fn templates_need_media_tags(template: &str) -> (bool, bool) {
 }
 
 fn sanitize_tag_value(raw: &str) -> String {
-    let cleaned: String = raw
+    let stripped = strip_bidi_controls(raw);
+    let cleaned: String = stripped
         .trim()
         .chars()
         .filter(|c| !c.is_control())
@@ -221,20 +226,31 @@ pub fn read_media_tags(
         return;
     }
 
-    if read_exif && is_exif_extension(ext) && meta.len() <= MAX_IMAGE_TAG_BYTES {
-        read_exif_from_file(path, &mut tags.exif);
+    if read_exif && !tags.exif_loaded {
+        if is_exif_extension(ext) && meta.len() <= MAX_IMAGE_TAG_BYTES {
+            read_exif_from_file(path, &mut tags.exif);
+        }
+        tags.exif_loaded = true;
     }
-    if read_audio && is_audio_extension(ext) && meta.len() <= MAX_AUDIO_TAG_BYTES {
-        read_audio_from_file(path, &mut tags.audio);
+    if read_audio && !tags.audio_loaded {
+        if is_audio_extension(ext) && meta.len() <= MAX_AUDIO_TAG_BYTES {
+            read_audio_from_file(path, &mut tags.audio);
+        }
+        tags.audio_loaded = true;
     }
-    tags.media_loaded = true;
 }
 
 fn read_exif_from_file(path: &Path, out: &mut HashMap<String, String>) {
     let Ok(file) = open_nofollow(path) else {
         return;
     };
-    let mut reader = BufReader::new(file);
+    let Ok(fmeta) = file.metadata() else {
+        return;
+    };
+    if !fmeta.file_type().is_file() || fmeta.len() > MAX_IMAGE_TAG_BYTES {
+        return;
+    }
+    let mut reader = BufReader::new(file.take(MAX_IMAGE_TAG_BYTES));
     let Ok(exif) = exif::Reader::new().read_from_container(&mut reader) else {
         return;
     };
@@ -322,6 +338,12 @@ fn read_audio_from_file(path: &Path, out: &mut HashMap<String, String>) {
     let Ok(file) = open_nofollow(path) else {
         return;
     };
+    let Ok(fmeta) = file.metadata() else {
+        return;
+    };
+    if !fmeta.file_type().is_file() || fmeta.len() > MAX_AUDIO_TAG_BYTES {
+        return;
+    }
     let mut reader = BufReader::new(file);
     let Ok(probe) = Probe::new(&mut reader).guess_file_type() else {
         return;

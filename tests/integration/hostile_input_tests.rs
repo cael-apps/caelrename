@@ -9,9 +9,11 @@ use caelrename::presets::{
 use caelrename::raw_name::{RawOsString, RawPath, RawRelDir};
 use caelrename::rules::{
     CaseMode, CompiledPipeline, ExtMode, PadSide, Position, Rule, RuleContext, RuleKind,
-    RuleTarget, MAX_REGEX_PATTERN_LEN,
+    RuleTarget, MAX_REGEX_PATTERN_LEN, MAX_RULE_FIELD_CHARS,
 };
-use caelrename::scanner::{scan_directory_with_fs_mode, ScanOptions, ScanSnapshot, ScannedEntry};
+use caelrename::scanner::{
+    ensure_media_tags_loaded, scan_directory_with_fs_mode, ScanOptions, ScanSnapshot, ScannedEntry,
+};
 use caelrename::tags::{read_media_tags, FileTags};
 use std::collections::{HashMap, HashSet};
 use std::io;
@@ -450,6 +452,7 @@ fn test_non_utf8_linux_osstr_preserved_without_panic() {
             tags: FileTags::default(),
         }],
         existing_by_dir,
+        hidden_subdir_count: 0,
         skipped_symlinks: 0,
         skipped_errors: 0,
         truncated: false,
@@ -714,7 +717,7 @@ fn test_media_tag_reader_graceful_on_corrupt_files() {
     let mut tags = FileTags::default();
     read_media_tags(&bad_jpg, "jpg", true, true, &mut tags);
     read_media_tags(&bad_mp3, "mp3", true, true, &mut tags);
-    assert!(tags.media_loaded);
+    assert!(tags.exif_loaded && tags.audio_loaded);
 }
 
 #[test]
@@ -789,6 +792,7 @@ fn test_10k_entries_planner_performance() {
         root_display: tmp.path().to_string_lossy().into_owned(),
         entries,
         existing_by_dir,
+        hidden_subdir_count: 0,
         skipped_symlinks: 0,
         skipped_errors: 0,
         truncated: false,
@@ -1157,4 +1161,446 @@ fn test_accent_prefs_clamping_and_html_override_injection_guard() {
     let style_block = &style_rest[..style_end];
     assert!(!style_block.contains("background:url(x)"));
     assert!(!style_block.contains("alert(1)"));
+}
+
+#[test]
+fn test_hidden_subdir_count_and_empty_hints() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    std::fs::create_dir(root.join("alpha")).unwrap();
+    std::fs::create_dir(root.join("beta")).unwrap();
+    std::fs::write(root.join("alpha").join("nested.txt"), b"hi").unwrap();
+
+    let snap_flat = scan_directory_with_fs_mode(root, &default_scan_opts(), false).unwrap();
+    assert!(snap_flat.entries.is_empty());
+    assert_eq!(snap_flat.hidden_subdir_count, 2);
+
+    let snap_rec = scan_directory_with_fs_mode(
+        root,
+        &ScanOptions {
+            recursive: true,
+            include_files: true,
+            include_folders: false,
+            show_hidden: false,
+        },
+        false,
+    )
+    .unwrap();
+    assert_eq!(snap_rec.entries.len(), 1);
+    assert_eq!(snap_rec.hidden_subdir_count, 0);
+
+    let snap_dirs = scan_directory_with_fs_mode(
+        root,
+        &ScanOptions {
+            recursive: false,
+            include_files: true,
+            include_folders: true,
+            show_hidden: false,
+        },
+        false,
+    )
+    .unwrap();
+    assert_eq!(snap_dirs.entries.len(), 2);
+    assert_eq!(snap_dirs.hidden_subdir_count, 0);
+}
+
+#[test]
+fn test_all_66_builtin_locales_decompress_and_no_duplicate_deltas() {
+    use caelrename::i18n::BUILTIN_APP_LOCALES;
+    use std::collections::HashMap;
+
+    assert_eq!(
+        BUILTIN_APP_LOCALES.len(),
+        66,
+        "expected 66 built-in CaelRename locales (59 base + 7 sparse deltas)"
+    );
+
+    let mut catalogs: HashMap<&str, serde_json::Value> = HashMap::new();
+    for entry in BUILTIN_APP_LOCALES {
+        let raw = cael_core::i18n::decompress_catalog_gzip(entry.gzip_json, 512 * 1024)
+            .unwrap_or_else(|e| panic!("decompress {}: {e}", entry.code));
+        let val: serde_json::Value =
+            serde_json::from_slice(&raw).unwrap_or_else(|e| panic!("parse {}: {e}", entry.code));
+        assert!(
+            val.get("strings").and_then(|v| v.as_object()).is_some(),
+            "{}: missing strings object",
+            entry.code
+        );
+        catalogs.insert(entry.code, val);
+    }
+
+    // Verify sparse regional deltas never duplicate their direct fallback parent's value.
+    for entry in BUILTIN_APP_LOCALES {
+        if !matches!(
+            entry.code,
+            "en-GB" | "en-CA" | "en-AU" | "es-419" | "fr-CA" | "de-CH" | "pt-PT"
+        ) {
+            continue;
+        }
+        let fb = entry.fallback.expect("delta must have fallback");
+        let child_strings = catalogs[entry.code]["strings"].as_object().unwrap();
+        let parent_strings = catalogs[fb]["strings"].as_object().unwrap();
+        for (k, v) in child_strings {
+            if let Some(pv) = parent_strings.get(k) {
+                assert_ne!(
+                    v, pv,
+                    "delta {} duplicates key '{k}' from parent {fb}",
+                    entry.code
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn test_tampered_journal_rel_dir_escape_rejected() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    let journal_path = root.join("undo-journal.jsonl");
+
+    let escape_tx = JournalTx {
+        tx_id: "tx-escape".to_string(),
+        timestamp_epoch: 1,
+        root_path: RawPath::from_path(root),
+        display_root: root.to_string_lossy().into_owned(),
+        item_count: 1,
+        steps: vec![JournalStep {
+            rel_dir: RawRelDir {
+                parts: vec![RawOsString::from_utf8("..")],
+            },
+            old_name: RawOsString::from_utf8("a.txt"),
+            new_name: RawOsString::from_utf8("b.txt"),
+            is_dir: false,
+        }],
+    };
+    let illegal_tx = JournalTx {
+        tx_id: "tx-illegal".to_string(),
+        timestamp_epoch: 2,
+        root_path: RawPath::from_path(root),
+        display_root: root.to_string_lossy().into_owned(),
+        item_count: 1,
+        steps: vec![JournalStep {
+            rel_dir: RawRelDir::default(),
+            old_name: RawOsString::from_utf8("a.txt"),
+            new_name: RawOsString::from_utf8("bad*name.txt"),
+            is_dir: false,
+        }],
+    };
+    let valid_tx = JournalTx {
+        tx_id: "tx-valid".to_string(),
+        timestamp_epoch: 3,
+        root_path: RawPath::from_path(root),
+        display_root: format!("{}\u{202E}evil", root.to_string_lossy()),
+        item_count: 1,
+        steps: vec![JournalStep {
+            rel_dir: RawRelDir::default(),
+            old_name: RawOsString::from_utf8("a.txt"),
+            new_name: RawOsString::from_utf8("b.txt"),
+            is_dir: false,
+        }],
+    };
+
+    let content = [escape_tx, illegal_tx, valid_tx]
+        .iter()
+        .map(|t| serde_json::to_string(t).unwrap())
+        .collect::<Vec<_>>()
+        .join("\n");
+    std::fs::write(&journal_path, content).unwrap();
+
+    let loaded = UndoJournal::load(&journal_path, Some(root), 50);
+    assert_eq!(loaded.entries.len(), 1);
+    assert_eq!(loaded.entries[0].tx_id, "tx-valid");
+    assert!(!loaded.entries[0].display_root.contains('\u{202E}'));
+
+    let err = execute_steps_with_hook(
+        root,
+        &[ExecStep {
+            rel_dir: RawRelDir {
+                parts: vec![RawOsString::from_utf8("..")],
+            },
+            old_name: RawOsString::from_utf8("a.txt"),
+            new_name: RawOsString::from_utf8("b.txt"),
+            is_dir: false,
+            via_staging: false,
+        }],
+        false,
+        rename_no_clobber,
+    )
+    .unwrap_err();
+    assert_eq!(err.failed_step, 0);
+    assert!(err.message.contains("unsafe"));
+}
+
+#[test]
+fn test_exif_then_audio_lazy_tag_loading_independence() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path();
+    std::fs::write(root.join("photo.jpg"), b"not-a-real-jpeg").unwrap();
+    std::fs::write(root.join("song.mp3"), b"not-a-real-mp3").unwrap();
+
+    let mut snap = scan_directory_with_fs_mode(root, &default_scan_opts(), false).unwrap();
+    assert_eq!(snap.entries.len(), 2);
+    assert!(snap
+        .entries
+        .iter()
+        .all(|e| !e.tags.exif_loaded && !e.tags.audio_loaded));
+
+    ensure_media_tags_loaded(&mut snap, true, false);
+    assert!(snap
+        .entries
+        .iter()
+        .all(|e| e.tags.exif_loaded && !e.tags.audio_loaded));
+
+    ensure_media_tags_loaded(&mut snap, false, true);
+    assert!(snap
+        .entries
+        .iter()
+        .all(|e| e.tags.exif_loaded && e.tags.audio_loaded));
+}
+
+#[test]
+fn test_planner_o_n_chain_and_collision_moving_source_pruning() {
+    // Part A: Errored target-collision item must NOT mask ExistingCollision.
+    let mut existing = HashSet::new();
+    let make_entry = |id: u32, name: &str| ScannedEntry {
+        id,
+        rel_dir: RawRelDir::default(),
+        name: RawOsString::from_utf8(name),
+        display_name: name.to_string(),
+        is_dir: false,
+        is_symlink: false,
+        is_non_utf8: false,
+        has_bidi: false,
+        size: 1,
+        ext: "txt".to_string(),
+        tags: FileTags::default(),
+    };
+    let entries_a = vec![
+        make_entry(1, "a.txt"),
+        make_entry(2, "b.txt"),
+        make_entry(3, "c.txt"),
+    ];
+    for e in &entries_a {
+        existing.insert(e.name.collision_key(true));
+    }
+    let mut existing_by_dir = HashMap::new();
+    existing_by_dir.insert(Vec::new(), existing);
+    let snap_a = ScanSnapshot {
+        root_path: std::path::PathBuf::from("/virtual"),
+        root_display: "/virtual".to_string(),
+        entries: entries_a,
+        existing_by_dir,
+        hidden_subdir_count: 0,
+        skipped_symlinks: 0,
+        skipped_errors: 0,
+        truncated: false,
+        case_sensitive_fs: true,
+    };
+    let plan_a = build_plan(
+        &snap_a,
+        &[
+            rule(
+                "r1",
+                RuleKind::RegexReplace {
+                    pattern: "^[ab]$".into(),
+                    replace: "target".into(),
+                    case_sensitive: true,
+                    target: RuleTarget::Stem,
+                },
+            ),
+            rule(
+                "r2",
+                RuleKind::FindReplace {
+                    find: "c".into(),
+                    replace: "a".into(),
+                    case_sensitive: true,
+                    target: RuleTarget::Stem,
+                },
+            ),
+        ],
+    );
+    assert!(!plan_a.summary.can_apply);
+    let item_c = plan_a
+        .items
+        .iter()
+        .find(|i| i.old_name.as_utf8() == Some("c.txt"))
+        .unwrap();
+    assert_eq!(item_c.status, RowStatus::Error);
+    assert!(item_c
+        .issues
+        .iter()
+        .any(|iss| iss.code == IssueCode::ExistingCollision));
+
+    // Part B: 2,500-node chain (0000 -> 0001 -> ... -> 2500) + 3-node cycle runs cleanly in O(N).
+    let mut entries_b = Vec::with_capacity(2503);
+    let mut existing_b = HashSet::new();
+    for i in 0..2500u32 {
+        let name = format!("{i:04}.txt");
+        let e = make_entry(i + 1, &name);
+        existing_b.insert(e.name.collision_key(true));
+        entries_b.push(e);
+    }
+    for (i, name) in ["c0.txt", "c1.txt", "c2.txt"].iter().enumerate() {
+        let e = make_entry(3000 + i as u32, name);
+        existing_b.insert(e.name.collision_key(true));
+        entries_b.push(e);
+    }
+    let mut map_b = HashMap::new();
+    map_b.insert(Vec::new(), existing_b);
+    let snap_b = ScanSnapshot {
+        root_path: std::path::PathBuf::from("/virtual"),
+        root_display: "/virtual".to_string(),
+        entries: entries_b,
+        existing_by_dir: map_b,
+        hidden_subdir_count: 0,
+        skipped_symlinks: 0,
+        skipped_errors: 0,
+        truncated: false,
+        case_sensitive_fs: true,
+    };
+    let start = Instant::now();
+    let plan_b = build_plan(
+        &snap_b,
+        &[
+            rule(
+                "chain_shift",
+                RuleKind::Counter {
+                    start: 1,
+                    step: 1,
+                    pad_width: 4,
+                    position: Position::Replace,
+                    separator: String::new(),
+                },
+            ),
+            // Restore c0/c1/c2 into a 3-cycle by renaming stems via regex.
+            rule(
+                "c_map_0",
+                RuleKind::FindReplace {
+                    find: "2501".into(),
+                    replace: "c1".into(),
+                    case_sensitive: true,
+                    target: RuleTarget::Stem,
+                },
+            ),
+            rule(
+                "c_map_1",
+                RuleKind::FindReplace {
+                    find: "2502".into(),
+                    replace: "c2".into(),
+                    case_sensitive: true,
+                    target: RuleTarget::Stem,
+                },
+            ),
+            rule(
+                "c_map_2",
+                RuleKind::FindReplace {
+                    find: "2503".into(),
+                    replace: "c0".into(),
+                    case_sensitive: true,
+                    target: RuleTarget::Stem,
+                },
+            ),
+        ],
+    );
+    assert!(start.elapsed().as_secs() < 5);
+    assert_eq!(plan_b.summary.cycle_count, 3);
+    assert!(plan_b
+        .items
+        .iter()
+        .filter(|i| i.old_name.as_utf8().is_some_and(|s| s.starts_with('c')))
+        .all(|i| i.status == RowStatus::Cycle && i.via_staging));
+}
+
+#[test]
+fn test_case_insensitive_find_replace_and_field_length_cap() {
+    let pipe = CompiledPipeline::compile(&[rule(
+        "ci",
+        RuleKind::FindReplace {
+            find: "foo".into(),
+            replace: "bar_$1".into(),
+            case_sensitive: false,
+            target: RuleTarget::Stem,
+        },
+    )]);
+    assert!(pipe.errors.is_empty());
+    let tags = FileTags::default();
+    let ctx = RuleContext {
+        index: 0,
+        parent_name: "",
+        tags: &tags,
+    };
+    for input in ["FOO_1.txt", "Foo_2.txt", "foo_3.txt"] {
+        let (out, truncated) = pipe.apply(input, false, &ctx);
+        assert!(!truncated);
+        assert!(out.starts_with("bar_$1_"), "unexpected output: {out}");
+    }
+
+    let oversized = "x".repeat(MAX_RULE_FIELD_CHARS + 1);
+    let err_pipe = CompiledPipeline::compile(&[
+        rule(
+            "fr",
+            RuleKind::FindReplace {
+                find: oversized.clone(),
+                replace: "ok".into(),
+                case_sensitive: false,
+                target: RuleTarget::Stem,
+            },
+        ),
+        rule(
+            "rx",
+            RuleKind::RegexReplace {
+                pattern: "a".into(),
+                replace: oversized.clone(),
+                case_sensitive: true,
+                target: RuleTarget::Stem,
+            },
+        ),
+        rule(
+            "ct",
+            RuleKind::Counter {
+                start: 1,
+                step: 1,
+                pad_width: 3,
+                position: Position::Prefix,
+                separator: oversized.clone(),
+            },
+        ),
+        rule(
+            "tp",
+            RuleKind::TrimPadSlice {
+                trim_whitespace: false,
+                trim_chars: oversized.clone(),
+                slice_start: None,
+                slice_end: None,
+                pad_side: PadSide::Left,
+                pad_len: 0,
+                pad_char: String::new(),
+                target: RuleTarget::Stem,
+            },
+        ),
+        rule(
+            "ex",
+            RuleKind::Extension {
+                mode: ExtMode::Replace,
+                value: oversized.clone(),
+            },
+        ),
+        rule(
+            "it",
+            RuleKind::InsertTemplate {
+                template: oversized.clone(),
+                position: Position::Prefix,
+                separator: String::new(),
+            },
+        ),
+        rule(
+            "rc",
+            RuleKind::RemoveChars {
+                chars: oversized,
+                collapse_spaces: false,
+                target: RuleTarget::Stem,
+            },
+        ),
+    ]);
+    assert_eq!(err_pipe.errors.len(), 7);
 }

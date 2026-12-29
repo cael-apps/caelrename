@@ -1,0 +1,14 @@
+{
+  "_meta": {
+    "code": "en-CA",
+    "name": "English (Canada)",
+    "nativeName": "English (Canada)",
+    "dir": "ltr",
+    "fallback": "en-US"
+  },
+  "strings": {
+    "caelrename.prefs.behavior": "Behaviour",
+    "caelrename.prefs.color_theme": "Colour Theme",
+    "caelrename.prefs.match_titlebar": "Match Titlebar Colour"
+  }
+}

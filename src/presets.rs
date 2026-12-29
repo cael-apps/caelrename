@@ -2,7 +2,7 @@ use crate::rules::{CaseMode, ExtMode, Position, Rule, RuleKind, RuleTarget};
 use cael_core::storage::{atomic_write_file, read_bytes_capped};
 use cael_core::util::{
     ensure_safe_dir_with_base, has_ntfs_ads_colon, is_symlink_or_reparse_path,
-    is_unc_or_device_path_str,
+    is_unc_or_device_path_str, strip_bidi_controls,
 };
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -200,6 +200,8 @@ pub fn load_all_presets(dir: &Path, app_base: Option<&Path>) -> (Vec<Preset>, Ve
                     if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
                         if let Ok(safe_id) = sanitize_preset_id(stem) {
                             preset.id = safe_id;
+                            preset.name = strip_bidi_controls(&preset.name);
+                            preset.description = strip_bidi_controls(&preset.description);
                             if preset.name.trim().is_empty() {
                                 preset.name = preset.id.clone();
                             }

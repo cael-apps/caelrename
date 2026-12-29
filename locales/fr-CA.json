@@ -1,0 +1,13 @@
+{
+  "_meta": {
+    "code": "fr-CA",
+    "name": "French (Canada)",
+    "nativeName": "Français (Canada)",
+    "dir": "ltr",
+    "fallback": "fr-FR"
+  },
+  "strings": {
+    "caelrename.prefs.show_ram_metrics_desc": "Désactivé par défaut; aucune interrogation lorsque désactivé.",
+    "caelrename.palette.placeholder": "Tapez pour rechercher des commandes ou des thèmes…"
+  }
+}

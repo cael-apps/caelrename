@@ -1,0 +1,25 @@
+{
+  "_meta": {
+    "code": "pt-PT",
+    "name": "Portuguese (Portugal)",
+    "nativeName": "Português (Portugal)",
+    "dir": "ltr",
+    "fallback": "pt-BR"
+  },
+  "strings": {
+    "caelrename.menu.file": "Ficheiro",
+    "caelrename.menu.file_aria": "Menu Ficheiro",
+    "caelrename.menu.view": "Ver",
+    "caelrename.menu.view_aria": "Menu Ver",
+    "caelrename.menu.rescan": "Analisar pasta novamente",
+    "caelrename.menu.zoom_in": "Ampliar",
+    "caelrename.menu.zoom_out": "Reduzir",
+    "caelrename.menu.reset_zoom": "Repor zoom",
+    "caelrename.menu.always_on_top": "Sempre visível",
+    "caelrename.scan.err_symlink_root": "Ligação simbólica ou junção bloqueada",
+    "caelrename.prefs.show_ram_metrics": "Mostrar métricas de memória na barra de estado",
+    "caelrename.prefs.show_ram_metrics_desc": "Desativado por predefinição; não ocorre qualquer consulta quando desativado.",
+    "caelrename.palette.cmd_about": "Acerca de CaelRename",
+    "caelrename.palette.cmd_fullscreen": "Alternar ecrã inteiro"
+  }
+}

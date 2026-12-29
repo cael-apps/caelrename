@@ -135,6 +135,7 @@ pub enum ServerMessage<'a> {
         plan_gen: u64,
         root_path: String,
         root_display: String,
+        hidden_subdir_count: usize,
         skipped_symlinks: usize,
         skipped_errors: usize,
         truncated: bool,

@@ -5,7 +5,7 @@ This directory contains the offline-first built-in translation catalogs (`*.json
 ## Translation Provenance
 
 - **`en-US` and `en-GB`** are maintained directly.
-- **All non-English built-in catalogs** (`ar`, `uk`, `ja` in the Wave 1 seed) were initially AI-translated and passed automated structural validation (placeholder parity, CLDR plural categories, RTL/BiDi safety, disallowed-HTML checks, and do-not-translate technical terminology).
+- **All non-English built-in catalogs** (66 total locales: 59 full base catalogs + 7 regional deltas) were initially AI-translated and passed automated structural validation (placeholder parity, CLDR plural categories, RTL/BiDi safety, disallowed-HTML checks, and do-not-translate technical terminology).
 
 Because automated checks cannot catch every idiom, tone nuance, or domain-specific convention, native-speaker corrections and refinements are warmly welcome.
 

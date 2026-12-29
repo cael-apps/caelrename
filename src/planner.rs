@@ -223,20 +223,13 @@ pub fn build_plan(snapshot: &ScanSnapshot, rules: &[Rule]) -> RenamePlan {
 
     let case_sensitive = snapshot.case_sensitive_fs;
 
-    // Group active directory sources & proposed targets for collision + cycle analysis.
-    let mut moving_source_keys: HashMap<Vec<CollisionKey>, HashSet<CollisionKey>> = HashMap::new();
+    // Group proposed targets for collision analysis.
     let mut target_counts: HashMap<(Vec<CollisionKey>, CollisionKey), Vec<usize>> = HashMap::new();
 
     for (idx, item) in items.iter().enumerate() {
-        let dir_key = item.rel_dir.collision_key(case_sensitive);
-        let old_key = item.old_name.collision_key(case_sensitive);
-        let new_key = item.new_name.collision_key(case_sensitive);
-
         if item.status == RowStatus::Planned {
-            moving_source_keys
-                .entry(dir_key.clone())
-                .or_default()
-                .insert(old_key);
+            let dir_key = item.rel_dir.collision_key(case_sensitive);
+            let new_key = item.new_name.collision_key(case_sensitive);
             target_counts
                 .entry((dir_key, new_key))
                 .or_default()
@@ -259,6 +252,20 @@ pub fn build_plan(snapshot: &ScanSnapshot, rules: &[Rule]) -> RenamePlan {
                 items[idx].status = RowStatus::Error;
                 collision_count += 1;
             }
+        }
+    }
+
+    // Rebuild moving source keys strictly from still-planned items so errored items
+    // rejected in Step 1 cannot mask ExistingCollision checks in Step 2.
+    let mut moving_source_keys: HashMap<Vec<CollisionKey>, HashSet<CollisionKey>> = HashMap::new();
+    for item in &items {
+        if item.status == RowStatus::Planned {
+            let dir_key = item.rel_dir.collision_key(case_sensitive);
+            let old_key = item.old_name.collision_key(case_sensitive);
+            moving_source_keys
+                .entry(dir_key)
+                .or_default()
+                .insert(old_key);
         }
     }
 
@@ -309,34 +316,53 @@ pub fn build_plan(snapshot: &ScanSnapshot, rules: &[Rule]) -> RenamePlan {
     }
 
     // Mark every node whose target is another active node's source as `via_staging = true`,
-    // and mark true directed cycles (`a -> b -> ... -> a`) with `RowStatus::Cycle`.
+    // and run an O(N) iterative 3-color traversal to mark true directed cycles (`a -> b -> ... -> a`).
+    let n = items.len();
+    let mut next_node: Vec<Option<usize>> = vec![None; n];
     let active_indices: Vec<usize> = active_by_dir_old.values().copied().collect();
-    for idx in active_indices {
-        let dk = items[idx].rel_dir.collision_key(case_sensitive);
-        let nk = items[idx].new_name.collision_key(case_sensitive);
+    for &idx in &active_indices {
         if items[idx].status == RowStatus::CaseOnly {
             continue;
         }
-        if active_by_dir_old.contains_key(&(dk.clone(), nk.clone())) {
+        let dk = items[idx].rel_dir.collision_key(case_sensitive);
+        let nk = items[idx].new_name.collision_key(case_sensitive);
+        if let Some(&target_idx) = active_by_dir_old.get(&(dk, nk)) {
             items[idx].via_staging = true;
+            next_node[idx] = Some(target_idx);
         }
+    }
 
-        // Follow outgoing target -> source edges with visited set (bounded).
-        let mut visited = HashSet::new();
-        visited.insert(idx);
-        let mut cur_dk = dk;
-        let mut cur_nk = nk;
-        while let Some(&next_idx) = active_by_dir_old.get(&(cur_dk.clone(), cur_nk.clone())) {
-            if next_idx == idx {
-                items[idx].status = RowStatus::Cycle;
-                items[idx].via_staging = true;
+    // 0 = unvisited, 1 = visiting (on current chain), 2 = fully explored.
+    let mut color: Vec<u8> = vec![0; n];
+    let mut pos_in_chain: Vec<Option<usize>> = vec![None; n];
+    let mut chain: Vec<usize> = Vec::new();
+    for start in active_indices {
+        if color[start] != 0 || items[start].status == RowStatus::CaseOnly {
+            continue;
+        }
+        chain.clear();
+        let mut cur_opt = Some(start);
+        while let Some(cur) = cur_opt {
+            if color[cur] == 1 {
+                if let Some(cycle_start) = pos_in_chain[cur] {
+                    for &cyc_idx in &chain[cycle_start..] {
+                        items[cyc_idx].status = RowStatus::Cycle;
+                        items[cyc_idx].via_staging = true;
+                    }
+                }
                 break;
             }
-            if !visited.insert(next_idx) {
+            if color[cur] == 2 {
                 break;
             }
-            cur_dk = items[next_idx].rel_dir.collision_key(case_sensitive);
-            cur_nk = items[next_idx].new_name.collision_key(case_sensitive);
+            color[cur] = 1;
+            pos_in_chain[cur] = Some(chain.len());
+            chain.push(cur);
+            cur_opt = next_node[cur];
+        }
+        for &node in &chain {
+            color[node] = 2;
+            pos_in_chain[node] = None;
         }
     }
 

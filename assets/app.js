@@ -166,6 +166,7 @@
     folderLoaded: false,
     rootPath: "",
     rootDisplay: "",
+    hiddenSubdirCount: 0,
     skippedSymlinks: 0,
     skippedErrors: 0,
     truncated: false,
@@ -922,8 +923,9 @@
     sec.classList.remove("hidden");
     state.recent.forEach((item) => {
       const li = document.createElement("li");
-      const btn = el("button", "recent-btn", item.display);
+      const btn = el("button", "recent-btn cael-ltr-isolate", item.display);
       btn.type = "button";
+      btn.dir = "ltr";
       btn.addEventListener("click", () => {
         postIpc("open_folder", { path: item.path });
       });
@@ -1105,30 +1107,32 @@
     UI.openMenuPopover({
       kind: `col_${key}`,
       anchorId: `diff-col-hdr-${key}`,
-      ariaLabel: `${label} column options`,
+      ariaLabel: tr("caelrename.table.col_options_aria", "{column} column options", {
+        column: label,
+      }),
       focusFirst: true,
       items: [
         {
-          label: "Move Left",
+          label: tr("caelrename.table.col_move_left", "Move Left"),
           shortcut: "Alt+Shift+←",
           disabled: idx === 0,
           onClick: () => moveDiffColumn(key, idx - 1, true),
         },
         {
-          label: "Move Right",
+          label: tr("caelrename.table.col_move_right", "Move Right"),
           shortcut: "Alt+Shift+→",
           disabled: idx >= state.colOrder.length - 1,
           onClick: () => moveDiffColumn(key, idx + 2, true),
         },
         {
-          label: "Reset Column Width",
+          label: tr("caelrename.table.col_reset_width", "Reset Column Width"),
           shortcut: "Alt+0",
           disabled: !Object.hasOwn(state.colWidths, key),
           onClick: () => resetDiffColumnWidth(key),
         },
         { type: "divider" },
         {
-          label: "Reset Columns",
+          label: tr("caelrename.menu.reset_columns", "Reset Columns"),
           disabled: isDefaultColumnLayout(),
           onClick: () => resetAllDiffColumns(),
         },
@@ -1149,7 +1153,10 @@
       cell.setAttribute("role", "columnheader");
       cell.setAttribute("tabindex", "0");
       cell.dataset.col = key;
-      cell.title = "Drag to reorder column. Right-click for column options.";
+      cell.title = tr(
+        "caelrename.table.col_reorder_hint",
+        "Drag to reorder column. Right-click for column options.",
+      );
 
       const textSpan = el("span", "diff-col-label", label);
       cell.appendChild(textSpan);
@@ -1250,9 +1257,15 @@
       const grip = el("span", "diff-col-resizer");
       grip.setAttribute("role", "separator");
       grip.setAttribute("aria-orientation", "vertical");
-      grip.setAttribute("aria-label", `Resize ${label} column`);
+      grip.setAttribute(
+        "aria-label",
+        tr("caelrename.table.col_resize_aria", "Resize {column} column", { column: label }),
+      );
       grip.setAttribute("tabindex", "0");
-      grip.title = "Drag to resize column. Double-click to reset width.";
+      grip.title = tr(
+        "caelrename.table.col_resize_hint",
+        "Drag to resize column. Double-click to reset width.",
+      );
 
       grip.addEventListener("pointerdown", (e) => {
         if (e.button !== 0) return;
@@ -1356,7 +1369,7 @@
       notesCell.textContent = msg;
       notesCell.title = msg;
     } else if (row.via_staging) {
-      notesCell.textContent = "Two-phase safe staging";
+      notesCell.textContent = tr("caelrename.table.via_staging", "Two-phase safe staging");
     }
     return notesCell;
   }
@@ -1373,7 +1386,25 @@
     if (total === 0) {
       viewport.style.transform = "translateY(0px)";
       viewport.textContent = "";
-      viewport.appendChild(el("div", "diff-empty-msg", "No items match the current filter."));
+      const hasFilter =
+        Boolean(state.filterText && state.filterText.trim()) || state.filterStatus !== "all";
+      let msg;
+      if (hasFilter) {
+        msg = tr("caelrename.table.empty_filter", "No items match the current filter.");
+      } else if (
+        state.hiddenSubdirCount > 0 &&
+        !state.config.recursive &&
+        !state.config.include_folders
+      ) {
+        msg = tr(
+          "caelrename.table.empty_subfolders_only",
+          "No direct files here ({count} subfolders hidden). Enable Subfolders or Folders above to include them.",
+          { count: state.hiddenSubdirCount },
+        );
+      } else {
+        msg = tr("caelrename.table.empty_folder", "This folder is empty.");
+      }
+      viewport.appendChild(el("div", "diff-empty-msg", msg));
       return;
     }
 
@@ -1465,7 +1496,9 @@
       state.journal.forEach((tx) => {
         const item = el("div", "history-item");
         const meta = el("div", "history-meta");
-        meta.appendChild(el("div", "history-root", tx.display_root));
+        const rootEl = el("div", "history-root cael-ltr-isolate", tx.display_root);
+        rootEl.dir = "ltr";
+        meta.appendChild(rootEl);
         meta.appendChild(
           el(
             "div",
@@ -1988,7 +2021,7 @@
           {
             badge: cmdBadge,
             mode: "commands",
-            title: "Reset Columns",
+            title: tr("caelrename.menu.reset_columns", "Reset Columns"),
             sub: "",
             run: () => resetAllDiffColumns(),
           },
@@ -2159,7 +2192,7 @@
           onClick: () => setZoom(100),
         },
         {
-          label: "Reset Columns",
+          label: tr("caelrename.menu.reset_columns", "Reset Columns"),
           disabled: isDefaultColumnLayout(),
           onClick: () => resetAllDiffColumns(),
         },
@@ -2446,6 +2479,7 @@
         state.planGen = msg.plan_gen;
         state.rootPath = msg.root_path;
         state.rootDisplay = msg.root_display;
+        state.hiddenSubdirCount = Number(msg.hidden_subdir_count) || 0;
         state.skippedSymlinks = msg.skipped_symlinks;
         state.skippedErrors = msg.skipped_errors;
         state.truncated = msg.truncated;

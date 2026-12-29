@@ -202,6 +202,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "plan_gen": 1,
         "root_path": "D:\\Samples\\photos",
         "root_display": "D:\\Samples\\photos",
+        "hidden_subdir_count": 0,
         "skipped_symlinks": 0,
         "skipped_errors": 0,
         "truncated": false,

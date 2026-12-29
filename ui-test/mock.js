@@ -71,6 +71,7 @@
       plan_gen: M.planGen,
       root_path: FIXTURE.root_path,
       root_display: FIXTURE.root_display,
+      hidden_subdir_count: FIXTURE.hidden_subdir_count || 0,
       skipped_symlinks: FIXTURE.skipped_symlinks || 0,
       skipped_errors: FIXTURE.skipped_errors || 0,
       truncated: Boolean(FIXTURE.truncated),

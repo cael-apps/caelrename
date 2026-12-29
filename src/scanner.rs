@@ -72,6 +72,7 @@ pub struct ScanSnapshot {
     /// All existing entry names in every scanned directory (including hidden, skipped symlinks,
     /// and excluded files/folders) so `PlanValidator` never collides with untouched items.
     pub existing_by_dir: HashMap<Vec<CollisionKey>, HashSet<CollisionKey>>,
+    pub hidden_subdir_count: usize,
     pub skipped_symlinks: usize,
     pub skipped_errors: usize,
     pub truncated: bool,
@@ -129,6 +130,7 @@ pub fn scan_directory_with_fs_mode(
 
     let mut entries = Vec::new();
     let mut existing_by_dir: HashMap<Vec<CollisionKey>, HashSet<CollisionKey>> = HashMap::new();
+    let mut hidden_subdir_count = 0usize;
     let mut skipped_symlinks = 0usize;
     let mut skipped_errors = 0usize;
     let mut truncated = false;
@@ -199,6 +201,9 @@ pub fn scan_directory_with_fs_mode(
             continue;
         }
         if !is_symlink && ((is_dir && !opts.include_folders) || (!is_dir && !opts.include_files)) {
+            if is_dir && !opts.recursive && !opts.include_folders && entry.depth() == 1 {
+                hidden_subdir_count += 1;
+            }
             continue;
         }
         if entries.len() >= MAX_SCAN_ENTRIES {
@@ -240,6 +245,7 @@ pub fn scan_directory_with_fs_mode(
         root_display,
         entries,
         existing_by_dir,
+        hidden_subdir_count,
         skipped_symlinks,
         skipped_errors,
         truncated,
@@ -253,7 +259,12 @@ pub fn ensure_media_tags_loaded(snapshot: &mut ScanSnapshot, need_exif: bool, ne
         return;
     }
     for entry in &mut snapshot.entries {
-        if entry.is_dir || entry.is_symlink || entry.tags.media_loaded {
+        if entry.is_dir || entry.is_symlink {
+            continue;
+        }
+        let want_exif = need_exif && !entry.tags.exif_loaded;
+        let want_audio = need_audio && !entry.tags.audio_loaded;
+        if !want_exif && !want_audio {
             continue;
         }
         let full = crate::raw_name::join_in_dir(
@@ -261,6 +272,6 @@ pub fn ensure_media_tags_loaded(snapshot: &mut ScanSnapshot, need_exif: bool, ne
             &entry.rel_dir.to_path_buf(),
             &entry.name,
         );
-        read_media_tags(&full, &entry.ext, need_exif, need_audio, &mut entry.tags);
+        read_media_tags(&full, &entry.ext, want_exif, want_audio, &mut entry.tags);
     }
 }

@@ -1,0 +1,15 @@
+{
+  "_meta": {
+    "code": "es-419",
+    "name": "Spanish (Latin America)",
+    "nativeName": "Español (Latinoamérica)",
+    "dir": "ltr",
+    "fallback": "es-ES"
+  },
+  "strings": {
+    "caelrename.cli.unknown_option": "Opción desconocida: {option}\nEjecute con --help para ver el uso.",
+    "caelrename.menu.always_on_top": "Siempre visible",
+    "caelrename.prefs.show_ram_metrics_desc": "Desactivado de forma predeterminada; no se realiza ningún sondeo cuando está desactivado.",
+    "caelrename.palette.placeholder": "Escriba para buscar comandos o temas…"
+  }
+}

@@ -317,13 +317,31 @@ fn scan_error_headline(localizer: &Localizer, err: &ScanError) -> String {
     localizer.t(key).to_string()
 }
 
-fn ensure_file_exists_with_comment(path: &Path, header: &str) {
-    if !path.exists() {
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
+fn ensure_file_exists_with_comment(path: &Path, header: &str) -> Result<(), String> {
+    let parent = path
+        .parent()
+        .ok_or_else(|| "Invalid file path.".to_string())?;
+    ensure_safe_dir(parent)?;
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if cael_core::util::is_symlink_or_reparse_path(path, &meta)
+                || !meta.file_type().is_file()
+            {
+                return Err("Refusing to open symbolic link or non-regular file.".to_string());
+            }
+            return Ok(());
         }
-        let _ = std::fs::write(path, header);
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("Could not inspect file: {e}")),
     }
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|e| format!("Could not create file: {e}"))?;
+    std::io::Write::write_all(&mut file, header.as_bytes())
+        .map_err(|e| format!("Could not write file header: {e}"))?;
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -333,6 +351,7 @@ fn load_folder_into_state(
     cfg_writer: &DebouncedConfigWriter<AppConfig>,
     rules: &[Rule],
     plan_gen: &mut u64,
+    folder_start_plan_gen: &mut u64,
     snapshot_opt: &mut Option<ScanSnapshot>,
     plan_opt: &mut Option<RenamePlan>,
     last_root: &mut Option<PathBuf>,
@@ -352,8 +371,10 @@ fn load_folder_into_state(
             ensure_media_tags_loaded(&mut snap, compiled.needs_exif, compiled.needs_audio);
             let plan = build_plan(&snap, rules);
             *plan_gen = plan_gen.wrapping_add(1).max(1);
+            *folder_start_plan_gen = *plan_gen;
             let root_str = snap.root_path.to_string_lossy().into_owned();
             let root_display = snap.root_display.clone();
+            let hidden_subdir_count = snap.hidden_subdir_count;
             let skipped_symlinks = snap.skipped_symlinks;
             let skipped_errors = snap.skipped_errors;
             let truncated = snap.truncated;
@@ -380,6 +401,7 @@ fn load_folder_into_state(
                     plan_gen: *plan_gen,
                     root_path: root_str,
                     root_display,
+                    hidden_subdir_count,
                     skipped_symlinks,
                     skipped_errors,
                     truncated,
@@ -585,6 +607,7 @@ fn main() {
     let mut plan_opt: Option<RenamePlan> = None;
     let mut active_rules: Vec<Rule> = Vec::new();
     let mut plan_gen: u64 = 0;
+    let mut folder_start_plan_gen: u64 = 0;
     let mut last_root: Option<PathBuf> = cli.initial_folder.clone();
     let mut pending_dialogs = PendingDialogGuard::<PendingDialogKind>::new();
     let mut nav_version: u64 = 1;
@@ -660,6 +683,7 @@ fn main() {
                                 &cfg_writer,
                                 &active_rules,
                                 &mut plan_gen,
+                                &mut folder_start_plan_gen,
                                 &mut snapshot_opt,
                                 &mut plan_opt,
                                 &mut last_root,
@@ -685,6 +709,7 @@ fn main() {
                                         &cfg_writer,
                                         &active_rules,
                                         &mut plan_gen,
+                                        &mut folder_start_plan_gen,
                                         &mut snapshot_opt,
                                         &mut plan_opt,
                                         &mut last_root,
@@ -708,6 +733,7 @@ fn main() {
                                     &cfg_writer,
                                     &active_rules,
                                     &mut plan_gen,
+                                    &mut folder_start_plan_gen,
                                     &mut snapshot_opt,
                                     &mut plan_opt,
                                     &mut last_root,
@@ -726,6 +752,7 @@ fn main() {
                                 &cfg_writer,
                                 &active_rules,
                                 &mut plan_gen,
+                                &mut folder_start_plan_gen,
                                 &mut snapshot_opt,
                                 &mut plan_opt,
                                 &mut last_root,
@@ -744,6 +771,7 @@ fn main() {
                                     &cfg_writer,
                                     &active_rules,
                                     &mut plan_gen,
+                                    &mut folder_start_plan_gen,
                                     &mut snapshot_opt,
                                     &mut plan_opt,
                                     &mut last_root,
@@ -759,7 +787,9 @@ fn main() {
                             filter_text,
                             filter_status,
                         } => {
-                            let _ = req_gen;
+                            if req_gen > 0 && req_gen < folder_start_plan_gen {
+                                return;
+                            }
                             active_rules = rules;
                             pending_dialogs.clear();
                             if let Some(ref mut snap) = snapshot_opt {
@@ -1089,6 +1119,7 @@ fn main() {
                                                     &cfg_writer,
                                                     &active_rules,
                                                     &mut plan_gen,
+                                                    &mut folder_start_plan_gen,
                                                     &mut snapshot_opt,
                                                     &mut plan_opt,
                                                     &mut last_root,
@@ -1179,6 +1210,7 @@ fn main() {
                                                     &cfg_writer,
                                                     &active_rules,
                                                     &mut plan_gen,
+                                                    &mut folder_start_plan_gen,
                                                     &mut snapshot_opt,
                                                     &mut plan_opt,
                                                     &mut last_root,
@@ -1206,22 +1238,38 @@ fn main() {
                                     }
                                 }
                                 PendingDialogKind::ClearJournal if choice == "clear_journal" => {
+                                    let prev_entries = journal.entries.clone();
                                     journal.clear();
-                                    let _ = journal.save(&j_path, app_base_dir(&j_dir));
-                                    push_msg(
-                                        wv,
-                                        &ServerMessage::JournalUpdated {
-                                            entries: Vec::new(),
-                                        },
-                                    );
-                                    push_msg(
-                                        wv,
-                                        &ServerMessage::Toast {
-                                            message: localizer
-                                                .t("caelrename.toast.journal_cleared")
-                                                .to_string(),
-                                        },
-                                    );
+                                    if let Err(err) = journal.save(&j_path, app_base_dir(&j_dir)) {
+                                        journal.entries = prev_entries;
+                                        push_msg(
+                                            wv,
+                                            &ServerMessage::Dialog {
+                                                spec: AppDialogSpec::notice_i18n(
+                                                    &localizer,
+                                                    "error",
+                                                    localizer.t("common.dialog.notice_title"),
+                                                    err,
+                                                    None,
+                                                ),
+                                            },
+                                        );
+                                    } else {
+                                        push_msg(
+                                            wv,
+                                            &ServerMessage::JournalUpdated {
+                                                entries: Vec::new(),
+                                            },
+                                        );
+                                        push_msg(
+                                            wv,
+                                            &ServerMessage::Toast {
+                                                message: localizer
+                                                    .t("caelrename.toast.journal_cleared")
+                                                    .to_string(),
+                                            },
+                                        );
+                                    }
                                 }
                                 PendingDialogKind::ExternalLink(url) if choice == "open" => {
                                     let _ = windows_assoc::open_external_url(&url);
@@ -1434,6 +1482,7 @@ fn main() {
                                         &cfg_writer,
                                         &active_rules,
                                         &mut plan_gen,
+                                        &mut folder_start_plan_gen,
                                         &mut snapshot_opt,
                                         &mut plan_opt,
                                         &mut last_root,
@@ -1465,11 +1514,25 @@ fn main() {
                         }
                         IpcRequest::OpenCustomCss => {
                             let path = META.custom_css_path();
-                            ensure_file_exists_with_comment(
+                            if let Err(err) = ensure_file_exists_with_comment(
                                 &path,
                                 "/* CaelRename custom CSS overrides */\n",
-                            );
-                            let _ = windows_assoc::reveal_in_explorer(&path);
+                            )
+                            .and_then(|()| windows_assoc::reveal_in_explorer(&path))
+                            {
+                                push_msg(
+                                    wv,
+                                    &ServerMessage::Dialog {
+                                        spec: AppDialogSpec::notice_i18n(
+                                            &localizer,
+                                            "warning",
+                                            localizer.t("common.dialog.notice_title"),
+                                            err,
+                                            None,
+                                        ),
+                                    },
+                                );
+                            }
                         }
                         IpcRequest::ReloadThemes => {
                             invalidate_themes_cache();

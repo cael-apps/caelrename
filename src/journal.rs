@@ -2,7 +2,7 @@ use crate::raw_name::{RawOsString, RawPath, RawRelDir};
 use cael_core::storage::{atomic_write_file, read_bytes_capped};
 use cael_core::util::{
     ensure_safe_dir_with_base, has_ntfs_ads_colon, is_symlink_or_reparse_path,
-    is_unc_or_device_path_str,
+    is_unc_or_device_path_str, strip_bidi_controls,
 };
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -90,8 +90,10 @@ impl UndoJournal {
             if trimmed.is_empty() {
                 continue;
             }
-            if let Ok(tx) = serde_json::from_str::<JournalTx>(trimmed) {
-                journal.entries.push(tx);
+            if let Ok(mut tx) = serde_json::from_str::<JournalTx>(trimmed) {
+                if validate_journal_tx(&mut tx) {
+                    journal.entries.push(tx);
+                }
             }
         }
         journal.trim();
@@ -144,9 +146,22 @@ impl UndoJournal {
             .ok_or_else(|| "Invalid journal file name.".to_string())?;
         let target = canon_parent.join(file_name);
 
-        let mut buf = String::new();
-        for tx in &self.entries {
+        let budget = MAX_JOURNAL_FILE_BYTES as usize;
+        let mut selected: Vec<String> = Vec::with_capacity(self.entries.len());
+        let mut used_bytes = 0usize;
+        for tx in self.entries.iter().rev() {
             let line = serde_json::to_string(tx).map_err(|e| format!("Serialize error: {e}"))?;
+            let needed = line.len().saturating_add(1);
+            if used_bytes.saturating_add(needed) > budget {
+                break;
+            }
+            used_bytes = used_bytes.saturating_add(needed);
+            selected.push(line);
+        }
+        selected.reverse();
+
+        let mut buf = String::with_capacity(used_bytes);
+        for line in selected {
             buf.push_str(&line);
             buf.push('\n');
         }
@@ -159,4 +174,26 @@ impl UndoJournal {
         .map_err(|e| format!("Could not save undo journal: {e}"))?;
         Ok(())
     }
+}
+
+fn validate_journal_tx(tx: &mut JournalTx) -> bool {
+    let root = tx.root_path.to_path_buf();
+    let root_str = root.to_string_lossy();
+    if root_str.trim().is_empty()
+        || root_str.contains('\0')
+        || is_unc_or_device_path_str(&root_str)
+        || has_ntfs_ads_colon(&root)
+    {
+        return false;
+    }
+    for step in &tx.steps {
+        if crate::executor::verify_confined_rel_dir(&step.rel_dir).is_err()
+            || crate::executor::verify_confined_segment(&step.old_name).is_err()
+            || crate::executor::verify_confined_segment(&step.new_name).is_err()
+        {
+            return false;
+        }
+    }
+    tx.display_root = strip_bidi_controls(&tx.display_root);
+    true
 }

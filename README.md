@@ -2,13 +2,19 @@
 
 Strictly offline, single-binary batch file and folder renamer for Windows and Linux with live collision preview, two-phase cyclic/case-only execution, and transactional undo.
 
+## Screenshots
+
+| Light | Dark |
+| :---: | :---: |
+| ![CaelRename in Light mode](docs/screenshots/light.png) | ![CaelRename in Dark mode](docs/screenshots/dark.png) |
+
 ## Highlights
 
 - **Stackable rules pipeline:** Drag-and-reorder rules (with keyboard Up/Down buttons) including literal find/replace, linear-time `regex` with capture groups, Unicode-safe case transforms (`lower`, `UPPER`, `Title`, `Sentence`, `snake_case`, `kebab-case`), zero-padded counters, multibyte-safe trim/pad/slice, extension edit, character removal, filesystem dates, EXIF photo tags (`kamadak-exif`), and audio tags (`lofty` for ID3/Vorbis/MP4/FLAC/OGG/Opus/WAV).
-- **Live collision preview:** Virtualized before/after diff table handling 10,000+ entries with Windows case-insensitive collision checks, cycle detection, case-only rename badges, Windows reserved-name checks (`CON`, `NUL`, `AUX`, `PRN`, `COM1`–`9`, `LPT1`–`9`), trailing dot/space checks, path-length warnings, and BiDi badges.
+- **Live collision preview:** Virtualized before/after diff table handling 10,000+ entries with draggable resizable & reorderable columns (persisted across restarts), Windows case-insensitive collision checks, cycle detection, case-only rename badges, Windows reserved-name checks (`CON`, `NUL`, `AUX`, `PRN`, `COM1`–`9`, `LPT1`–`9`), trailing dot/space checks, path-length warnings, and BiDi badges.
 - **Two-phase safe execution:** Handles cyclic swaps (`a.txt` ↔ `b.txt`) and Windows case-only renames (`foo.txt` → `FOO.txt`) via temporary staging files without clobbering untouched existing files; rolls back automatically in reverse order if any step fails.
 - **Transactional undo journal:** Retains the newest 50 applied batches locally (with lossless non-UTF-8 `OsStr` storage), one-click undo through the same two-phase engine, and an explicit **Clear History…** confirmation dialog.
-- **Reusable TOML presets:** Built-in starter presets plus validated user preset save/load/delete under your config folder.
+- **Themes, accents & presets:** 12 built-in themes + drop-in 27-token CSS themes, independently configurable Light and Dark accent colors (`cael-kit v0.9.0`), bundled Atkinson Hyperlegible fonts, and validated TOML rule presets.
 
 ## Security Model
 
@@ -19,6 +25,8 @@ Strictly offline, single-binary batch file and folder renamer for Windows and Li
 - **UI hardening:** Fresh 128-bit per-render CSP nonce (`default-src 'none'`), BiDi control stripping for display strings, and safe DOM APIs (`textContent`).
 
 ## Installation & Usage
+
+Portable single-file builds are published as Windows `x64`/`ARM64` `.exe` and Linux `x64`/`ARM64` `.tar.gz`, `.deb`, and `.rpm` packages (with `.sha256` checksums and SLSA provenance).
 
 Run with an optional folder path:
 
@@ -40,7 +48,7 @@ Options:
 
 ## Localization
 
-Ships with a Wave 1 validation seed (`en-US`, `en-GB`, `ar`, `uk`, `ja`). Non-English built-in catalogs were initially AI-translated; see [`locales/README.md`](locales/README.md) for disclosure and contribution details.
+Ships with 66 built-in locales (59 full base catalogs + 7 regional deltas, including RTL Arabic/Persian/Urdu support). Non-English built-in catalogs were initially AI-translated; see [`locales/README.md`](locales/README.md) for disclosure and contribution details.
 
 ## Keyboard Shortcuts
 
@@ -54,6 +62,10 @@ Ships with a Wave 1 validation seed (`en-US`, `en-GB`, `ar`, `uk`, `ja`). Non-En
 | `Ctrl+Shift+T` | Cycle Theme (`System` / `Light` / `Dark`) |
 | `Ctrl+Shift+P` | Toggle Always on Top |
 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | Zoom In / Out / Reset |
+| `Alt+Left` / `Alt+Right` | Resize Focused Preview Column |
+| `Alt+Shift+Left` / `Alt+Shift+Right` | Reorder Focused Preview Column |
+| `Alt+0` | Reset Focused Preview Column Width |
+| `Shift+F10` | Open Focused Column Options Menu |
 | `F11` | Toggle Fullscreen |
 | `Esc` | Dismiss Top Overlay |
 
