@@ -28,6 +28,8 @@
       max_journal_entries: 50,
       sidebar_width: 340,
       zoom_percent: 100,
+      column_order: ["state", "before", "after", "notes"],
+      column_widths: {},
       language: "system",
     },
     themes: THEMES.map((t) => ({ id: t.id, name: t.name, is_user: Boolean(t.is_user) })),

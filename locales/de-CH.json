@@ -7,8 +7,14 @@
     "fallback": "de-DE"
   },
   "strings": {
+    "caelrename.app.description": "Streng lokaler Batch-Umbenenner für Dateien und Ordner mit stapelbaren Regeln, EXIF- und Audio-Tag-Tokens, Live-Kollisionsvorschau, zweiphasiger Ausführung für Zyklen und Gross-/Kleinschreibung sowie transaktionalem Rückgängigmachen.",
     "caelrename.menu.zoom_in": "Vergrössern",
     "caelrename.toolbar.rescan_title": "Neu scannen (Ctrl+R)",
+    "caelrename.filter.status_special": "Zyklen & Gross-/Kleinschreibung",
+    "caelrename.count.case_only": {
+      "one": "{count} nur Gross-/Kleinschreibung",
+      "other": "{count} nur Gross-/Kleinschreibung"
+    },
     "caelrename.prefs.show_ram_metrics_desc": "Standardmässig deaktiviert; bei Deaktivierung erfolgt keine Abfrage."
   }
 }

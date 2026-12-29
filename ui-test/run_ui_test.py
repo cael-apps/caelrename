@@ -60,7 +60,7 @@ def run_suite(shell_dir: Path) -> int:
             assert page.locator("#toolbar #btn-open-folder").count() == 0
             assert page.locator("#toolbar #btn-rescan").count() == 0
             assert page.locator("#preview-view .scope-toggles #btn-rescan svg").count() == 1
-            conf.assert_atkinson_fonts_loaded(page, ui_selector="#toolbar", expect_mono=True)
+            conf.assert_atkinson_fonts_loaded(page, ui_selector="#toolbar", expect_mono=False)
             conf.assert_no_raw_i18n_leaks(page, extra_prefixes=("caelrename",))
 
             sess.step("File, Edit, and View menu buttons open popovers and run actions")
@@ -104,6 +104,12 @@ def run_suite(shell_dir: Path) -> int:
             page.click("#btn-rescan")
             sess.wait_js(page, "() => window.__MOCK.calls.some(c => c.action === 'rescan')")
             assert page.locator("#diff-viewport .diff-row").count() == 4
+            conf.assert_atkinson_fonts_loaded(
+                page,
+                ui_selector="#toolbar",
+                mono_selector="#diff-viewport .diff-cell.col-before",
+                expect_mono=True,
+            )
             assert page.locator("#diff-header .diff-col-header").count() == 4
             assert page.locator("#diff-header .diff-col-resizer").count() == 4
 
@@ -137,12 +143,20 @@ def run_suite(shell_dir: Path) -> int:
             page.click("#btn-preset-load")
             sess.wait_js(page, "() => window.__MOCK.calls.some(c => c.action === 'update_rules')")
 
-            sess.step("Preferences modal via File menu: Appearance, Themes, Fonts, Language RTL")
+            sess.step("Preferences modal via File menu: Appearance, Themes, Fonts, 66 Locales, RTL/LTR, Plurals")
             page.click("#btn-menu-file")
             sess.wait_js(page, "() => Boolean(document.querySelector('#popover-root .cael-menu-popover'))")
             page.locator('#popover-root button[role="menuitem"]', has_text="Preferences").click()
             sess.wait_js(page, "() => !document.getElementById('prefs-modal').classList.contains('hidden')")
             conf.assert_prefs_categories_sorted(page)
+            page.click('[data-prefs-tab="language"]')
+            sess.wait_js(page, "() => Boolean(document.getElementById('pref-language-select'))")
+            conf.assert_66_locale_selector(page)
+            page.select_option("#pref-language-select", "ar")
+            sess.wait_js(page, "() => document.documentElement.lang === 'ar' && document.documentElement.dir === 'rtl'")
+            conf.assert_rtl_chrome_and_ltr_isolates(page, ltr_selectors=["#diff-scroll-wrap"], expected_lang="ar")
+            conf.assert_prefs_categories_sorted(page)
+            conf.assert_66_locale_selector(page)
             page.click('[data-prefs-tab="appearance"]')
             sess.wait_js(page, "() => Boolean(document.getElementById('pref-color-theme') && document.getElementById('pref-ui-font') && document.getElementById('pref-accent-light-hex') && document.getElementById('pref-accent-dark-hex'))")
             conf.assert_12_themes_and_localized_names(page, "#pref-color-theme", expect_localized_default_diff=True)
@@ -152,15 +166,30 @@ def run_suite(shell_dir: Path) -> int:
             sess.wait_js(page, "() => window.__MOCK.calls.some(c => c.action === 'reload_themes')")
             page.click('[data-prefs-tab="language"]')
             sess.wait_js(page, "() => Boolean(document.getElementById('pref-language-select'))")
-            page.select_option("#pref-language-select", "ar")
-            sess.wait_js(page, "() => document.documentElement.lang === 'ar' && document.documentElement.dir === 'rtl'")
-            conf.assert_rtl_chrome_and_ltr_isolates(page, ltr_selectors=["#diff-scroll-wrap"], expected_lang="ar")
+
+            def switch_locale(code: str) -> None:
+                page.select_option("#pref-language-select", code)
+                sess.wait_js(page, "(c) => document.documentElement.lang === c", arg=code)
+
+            page.select_option("#pref-language-select", "fa")
+            sess.wait_js(page, "() => document.documentElement.lang === 'fa' && document.documentElement.dir === 'rtl'")
+            conf.assert_rtl_chrome_and_ltr_isolates(page, ltr_selectors=["#diff-scroll-wrap"], expected_lang="fa")
+            page.select_option("#pref-language-select", "ur")
+            sess.wait_js(page, "() => document.documentElement.lang === 'ur' && document.documentElement.dir === 'rtl'")
+            conf.assert_rtl_chrome_and_ltr_isolates(page, ltr_selectors=["#diff-scroll-wrap"], expected_lang="ur")
+            conf.assert_cldr_plurals(page, "caelrename.count.items", switch_locale)
+            switch_locale("de-CH")
+            conf.assert_de_ch_zero_eszett(page, all_locales["de-CH"]["strings"])
+            switch_locale("en-GB")
+            assert page.evaluate("() => window.CaelI18n.t('caelrename.prefs.color_theme')") == "Colour Theme"
             page.select_option("#pref-language-select", "system")
             sess.wait_js(page, "() => document.documentElement.lang === 'en-US' && document.documentElement.dir === 'ltr'")
+            conf.assert_forced_colors_and_reduced_motion(page)
             page.keyboard.press("Escape")
             sess.wait_js(page, "() => document.getElementById('prefs-modal').classList.contains('hidden')")
 
             conf.assert_no_raw_i18n_leaks(page, extra_prefixes=("caelrename",))
+            conf.assert_no_bidi_override_leaks(page)
             conf.assert_zero_errors(sess, page)
 
     print("CAELRENAME TIER 2 UI CHECKS PASSED", flush=True)
