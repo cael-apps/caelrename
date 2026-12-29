@@ -1,6 +1,6 @@
 use cael_core::fonts::{sanitize_font_pref, FONT_VALUE_DEFAULT};
 use cael_core::i18n::sanitize_config_language;
-use cael_core::themes::sanitize_theme_id;
+use cael_core::themes::{sanitize_accent_pref, sanitize_theme_id, ACCENT_VALUE_DEFAULT};
 use cael_core::util::{has_ntfs_ads_colon, is_unc_or_device_path_str, paths_equal};
 use cael_shell::appearance::ThemeMode;
 use cael_shell::config_store::ClampableConfig;
@@ -62,6 +62,8 @@ pub fn sanitize_column_widths(raw: &BTreeMap<String, u32>) -> BTreeMap<String, u
 pub struct AppConfig {
     pub theme_mode: ThemeMode,
     pub color_theme: String,
+    pub accent_light: String,
+    pub accent_dark: String,
     pub language: String,
     pub ui_font: String,
     pub mono_font: String,
@@ -90,6 +92,8 @@ impl Default for AppConfig {
         Self {
             theme_mode: ThemeMode::System,
             color_theme: "default".to_string(),
+            accent_light: ACCENT_VALUE_DEFAULT.to_string(),
+            accent_dark: ACCENT_VALUE_DEFAULT.to_string(),
             language: "system".to_string(),
             ui_font: FONT_VALUE_DEFAULT.to_string(),
             mono_font: FONT_VALUE_DEFAULT.to_string(),
@@ -122,6 +126,8 @@ impl ClampableConfig for AppConfig {
     fn clamp(&mut self) {
         self.window.clamp();
         self.color_theme = sanitize_theme_id(&self.color_theme);
+        self.accent_light = sanitize_accent_pref(&self.accent_light);
+        self.accent_dark = sanitize_accent_pref(&self.accent_dark);
         self.language = sanitize_config_language(&self.language);
         self.ui_font = sanitize_font_pref(&self.ui_font);
         self.mono_font = sanitize_font_pref(&self.mono_font);

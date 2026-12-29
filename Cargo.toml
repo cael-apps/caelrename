@@ -7,9 +7,9 @@ repository = "https://github.com/cael-apps/caelrename"
 description = "Strictly offline batch file and folder renamer with live collision preview and transactional undo"
 
 [dependencies]
-cael-core = { git = "https://github.com/cael-apps/cael-kit", tag = "v0.8.0" }
-cael-shell = { git = "https://github.com/cael-apps/cael-kit", tag = "v0.8.0" }
-cael-ui = { git = "https://github.com/cael-apps/cael-kit", tag = "v0.8.0" }
+cael-core = { git = "https://github.com/cael-apps/cael-kit", tag = "v0.9.0" }
+cael-shell = { git = "https://github.com/cael-apps/cael-kit", tag = "v0.9.0" }
+cael-ui = { git = "https://github.com/cael-apps/cael-kit", tag = "v0.9.0" }
 tao = "0.38"
 wry = "0.58"
 serde = { version = "1", features = ["derive"] }

@@ -6,8 +6,8 @@ use cael_core::i18n::{sanitize_config_language, write_exported_locale_atomic, Lo
 use cael_core::metrics::sample_memory_metrics;
 use cael_core::single_instance;
 use cael_core::themes::{
-    build_export_theme_css, invalidate_themes_cache, load_themes, sanitize_theme_id,
-    write_exported_theme_atomic,
+    build_export_theme_css, invalidate_themes_cache, load_themes, render_theme_style_payload,
+    sanitize_accent_pref, sanitize_theme_id, write_exported_theme_atomic,
 };
 use cael_core::updater::check_for_updates;
 use cael_core::util::{ensure_safe_dir, strip_bidi_controls};
@@ -30,7 +30,7 @@ use caelrename::config::{
     MAX_SIDEBAR_WIDTH, MAX_ZOOM_PERCENT, MIN_JOURNAL_ENTRIES, MIN_SIDEBAR_WIDTH, MIN_ZOOM_PERCENT,
 };
 use caelrename::executor::{execute_plan, execute_undo_tx};
-use caelrename::html::{build_index_html, render_theme_style_payload};
+use caelrename::html::build_index_html;
 use caelrename::i18n::{build_export_locale_json, load_runtime_i18n};
 use caelrename::ipc::{
     build_push_script, parse_ipc_request, AppEvent, IpcRequest, PreviewRowDto, RecentItemMsg,
@@ -629,7 +629,12 @@ fn main() {
                                 cfg.match_titlebar_color,
                                 cfg.mica_backdrop,
                             );
-                            let css = render_theme_style_payload(&cfg.color_theme);
+                            let css = render_theme_style_payload(
+                                &META,
+                                &cfg.color_theme,
+                                &cfg.accent_light,
+                                &cfg.accent_dark,
+                            );
                             push_msg(
                                 wv,
                                 &ServerMessage::ThemeApplied {
@@ -1244,6 +1249,18 @@ fn main() {
                                         reapply_theme = true;
                                     }
                                 }
+                                "accent_light" => {
+                                    if let Some(s) = value.as_str() {
+                                        cfg.accent_light = sanitize_accent_pref(s);
+                                        reapply_theme = true;
+                                    }
+                                }
+                                "accent_dark" => {
+                                    if let Some(s) = value.as_str() {
+                                        cfg.accent_dark = sanitize_accent_pref(s);
+                                        reapply_theme = true;
+                                    }
+                                }
                                 "ui_font" => {
                                     if let Some(s) = value.as_str() {
                                         cfg.ui_font = sanitize_font_pref(s);
@@ -1385,7 +1402,12 @@ fn main() {
                                     cfg.match_titlebar_color,
                                     cfg.mica_backdrop,
                                 );
-                                let css = render_theme_style_payload(&cfg.color_theme);
+                                let css = render_theme_style_payload(
+                                    &META,
+                                    &cfg.color_theme,
+                                    &cfg.accent_light,
+                                    &cfg.accent_dark,
+                                );
                                 push_msg(
                                     wv,
                                     &ServerMessage::ThemeApplied {
@@ -1452,7 +1474,12 @@ fn main() {
                         IpcRequest::ReloadThemes => {
                             invalidate_themes_cache();
                             let catalog = load_themes(&META);
-                            let css = render_theme_style_payload(&cfg.color_theme);
+                            let css = render_theme_style_payload(
+                                &META,
+                                &cfg.color_theme,
+                                &cfg.accent_light,
+                                &cfg.accent_dark,
+                            );
                             push_msg(
                                 wv,
                                 &ServerMessage::ThemesReloaded {

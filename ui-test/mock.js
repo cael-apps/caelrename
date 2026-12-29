@@ -10,6 +10,8 @@
     config: {
       theme_mode: "system",
       color_theme: "default",
+      accent_light: "default",
+      accent_dark: "default",
       ui_font: "default",
       mono_font: "default",
       boost_contrast: false,
@@ -129,6 +131,8 @@
           if (
             k === "theme_mode" ||
             k === "color_theme" ||
+            k === "accent_light" ||
+            k === "accent_dark" ||
             k === "boost_contrast" ||
             k === "backdrop_blur"
           ) {

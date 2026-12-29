@@ -7,7 +7,10 @@
 
   function tr(key, fallback, vars) {
     if (I18n && typeof I18n.t === "function") {
-      return I18n.t(key, vars);
+      const translated = I18n.t(key, vars);
+      if (translated !== key || fallback === undefined) {
+        return translated;
+      }
     }
     if (typeof fallback === "string" && vars && typeof vars === "object") {
       return fallback.replace(/\{([A-Za-z0-9_]+)\}/g, (match, name) =>
@@ -125,6 +128,8 @@
     config: {
       theme_mode: "system",
       color_theme: "default",
+      accent_light: "default",
+      accent_dark: "default",
       ui_font: "default",
       mono_font: "default",
       boost_contrast: false,
@@ -155,6 +160,7 @@
     loadingSystemFonts: false,
     activeFontPrefsApi: null,
     activeThemeActionsApi: null,
+    activeAccentPrefsApi: null,
     rules: [],
     nextRuleSeq: 1,
     folderLoaded: false,
@@ -289,7 +295,13 @@
         document.head.appendChild(styleEl);
       }
       styleEl.textContent = msg.css;
+      UI?.clearAccentPreviewCss?.();
     }
+    state.activeAccentPrefsApi?.sync({
+      accentLight: state.config.accent_light,
+      accentDark: state.config.accent_dark,
+      effectiveTheme: state.effectiveTheme,
+    });
     renderToolbar();
   }
 
@@ -1645,6 +1657,18 @@
           themeRow.appendChild(themeSel);
           panel.appendChild(themeRow);
 
+          state.activeAccentPrefsApi = UI.buildAccentPrefsSection({
+            accentLight: state.config.accent_light,
+            accentDark: state.config.accent_dark,
+            effectiveTheme: state.effectiveTheme,
+            onChange: (mode, value) => {
+              const key = mode === "dark" ? "accent_dark" : "accent_light";
+              state.config[key] = value;
+              postIpc("set_pref", { key, value });
+            },
+          });
+          panel.appendChild(state.activeAccentPrefsApi.element);
+
           const makeCheck = (id, key, label, desc) => {
             const row = el("div", "prefs-row");
             const lbl = el("label", "pop-check");
@@ -1864,6 +1888,7 @@
       onClose: () => {
         state.activeFontPrefsApi = null;
         state.activeThemeActionsApi = null;
+        state.activeAccentPrefsApi = null;
       },
     });
   }
@@ -2556,6 +2581,11 @@
           state.activeFontPrefsApi?.updateLists({
             uiFont: state.config.ui_font,
             monoFont: state.config.mono_font,
+          });
+          state.activeAccentPrefsApi?.sync({
+            accentLight: state.config.accent_light,
+            accentDark: state.config.accent_dark,
+            effectiveTheme: state.effectiveTheme,
           });
           if (prevRam !== state.config.show_ram_metrics) {
             syncRamTimer();
