@@ -62,6 +62,12 @@ def run_suite(shell_dir: Path) -> int:
             assert page.locator("#preview-view .scope-toggles #btn-rescan svg").count() == 1
             conf.assert_atkinson_fonts_loaded(page, ui_selector="#toolbar", expect_mono=False)
             conf.assert_no_raw_i18n_leaks(page, extra_prefixes=("caelrename",))
+            conf.assert_standard_toolbar(
+                page,
+                expect_standard_actions=False,
+                expect_zoom=True,
+                expect_save_absent=True,
+            )
 
             sess.step("File, Edit, and View menu buttons open popovers and run actions")
             page.click("#btn-menu-file")
@@ -88,10 +94,10 @@ def run_suite(shell_dir: Path) -> int:
             page.locator(".palette-item").first.click()
             sess.wait_js(page, "() => window.__MOCK.calls.some(c => c.action === 'set_pref' && c.key === 'color_theme' && c.value === 'nord')")
 
-            sess.step("About modal shows 0.1.0 and Check for Updates")
+            sess.step("About modal shows 0.2.0 and Check for Updates")
             page.click("#btn-menu-about")
             sess.wait_js(page, "() => !document.getElementById('about-modal').classList.contains('hidden')")
-            assert "0.1.0" in page.locator("#about-modal").inner_text()
+            assert "0.2.0" in page.locator("#about-modal").inner_text()
             assert page.locator("#btn-check-updates").count() == 1
             page.keyboard.press("Escape")
             sess.wait_js(page, "() => document.getElementById('about-modal').classList.contains('hidden')")
@@ -189,6 +195,12 @@ def run_suite(shell_dir: Path) -> int:
             sess.wait_js(page, "() => document.getElementById('prefs-modal').classList.contains('hidden')")
 
             conf.assert_no_raw_i18n_leaks(page, extra_prefixes=("caelrename",))
+            conf.assert_standard_toolbar(
+                page,
+                expect_standard_actions=False,
+                expect_zoom=True,
+                expect_save_absent=True,
+            )
             conf.assert_no_bidi_override_leaks(page)
             conf.assert_zero_errors(sess, page)
 

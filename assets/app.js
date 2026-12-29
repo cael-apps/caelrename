@@ -1930,7 +1930,7 @@
     if (!UI || typeof UI.openAboutModal !== "function") return;
     UI.openAboutModal({
       name: boot.app_name || "CaelRename",
-      version: boot.version || "0.1.0",
+      version: boot.version || "0.2.0",
       description: tr("caelrename.app.description", boot.description || ""),
       repoUrl: boot.repo_url,
       licenseUrl: boot.license_url,

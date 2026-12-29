@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-29
+
+### Added
+- Added `.github/workflows/sync-cael-kit.yml` invoking the shared org `cael-kit` dependency sync workflow and updated `scripts/ci/cael_ui_conformance.py` with `assert_standard_toolbar`.
+
+### Changed
+- Updated `cael-kit` (`cael-core`, `cael-shell`, `cael-ui`) from `v0.9.0` to `v0.10.0`, adopting standardized `#btn-theme` / `#btn-zoom-reset` toolbar alignment and fixed widths to eliminate horizontal zoom-group jitter when cycling Light/Dark/System themes.
+
 ## [0.1.0] - 2026-12-28
 
 ### Added

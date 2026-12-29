@@ -14,7 +14,7 @@ Strictly offline, single-binary batch file and folder renamer for Windows and Li
 - **Live collision preview:** Virtualized before/after diff table handling 10,000+ entries with draggable resizable & reorderable columns (persisted across restarts), Windows case-insensitive collision checks, cycle detection, case-only rename badges, Windows reserved-name checks (`CON`, `NUL`, `AUX`, `PRN`, `COM1`–`9`, `LPT1`–`9`), trailing dot/space checks, path-length warnings, and BiDi badges.
 - **Two-phase safe execution:** Handles cyclic swaps (`a.txt` ↔ `b.txt`) and Windows case-only renames (`foo.txt` → `FOO.txt`) via temporary staging files without clobbering untouched existing files; rolls back automatically in reverse order if any step fails.
 - **Transactional undo journal:** Retains the newest 50 applied batches locally (with lossless non-UTF-8 `OsStr` storage), one-click undo through the same two-phase engine, and an explicit **Clear History…** confirmation dialog.
-- **Themes, accents & presets:** 12 built-in themes + drop-in 27-token CSS themes, independently configurable Light and Dark accent colors (`cael-kit v0.9.0`), bundled Atkinson Hyperlegible fonts, and validated TOML rule presets.
+- **Themes, accents & presets:** 12 built-in themes + drop-in 27-token CSS themes, independently configurable Light and Dark accent colors (`cael-kit v0.10.0`), bundled Atkinson Hyperlegible fonts, and validated TOML rule presets.
 
 ## Security Model
 
