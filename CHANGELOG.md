@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-28
+
 ### Added
 - Initial `v0.1.0` MVP of **CaelRename** (`caelrename`), a strictly offline batch file and folder renamer built on `cael-kit v0.9.0`.
 - Stackable drag-and-reorder (with keyboard Up/Down parity) `RuleEngine`: literal find/replace, linear-time `regex` with capture groups and pattern-length cap, Unicode-safe case transforms (`lower`, `UPPER`, `Title`, `snake_case`, `kebab-case`, `sentence`), zero-padded counters, multibyte-safe trim/pad/slice, extension edit, character removal, filesystem dates, EXIF metadata tokens (`kamadak-exif`), and audio metadata tokens (`lofty`).

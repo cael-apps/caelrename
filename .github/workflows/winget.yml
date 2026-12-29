@@ -37,7 +37,7 @@ jobs:
       - name: Publish updated manifest to Winget
         uses: vedantmgoyal9/winget-releaser@b7370d4d152efdce803a26cc6ca9eee58cb2ad54 # v2
         with:
-          identifier: Cael.Cael<Tool>
+          identifier: Cael.CaelRename
           installers-regex: '\.exe$'
           release-tag: ${{ inputs.tag }}
           release-notes-url: https://github.com/${{ github.repository }}/releases/tag/${{ inputs.tag }}
