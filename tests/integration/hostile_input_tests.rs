@@ -905,3 +905,109 @@ fn test_undo_non_clobber_refuses_newly_created_file() {
     );
     assert_eq!(std::fs::read(root.join("moved.txt")).unwrap(), b"original");
 }
+
+#[test]
+#[ignore = "Requires running scripts/generate-fixtures.ps1 to populate fixtures/generated/"]
+fn test_generated_fixtures_media_tags_parse() {
+    let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("fixtures")
+        .join("generated");
+    assert!(
+        root.is_dir(),
+        "Missing fixtures/generated/; run scripts/generate-fixtures.ps1 first"
+    );
+
+    // 1. 01-photos-exif: 8 JPEGs with valid EXIF date/camera/lens/iso
+    let photos_dir = root.join("01-photos-exif");
+    let mut photo_count = 0usize;
+    for entry in std::fs::read_dir(&photos_dir).unwrap() {
+        let path = entry.unwrap().path();
+        if !path.is_file() {
+            continue;
+        }
+        photo_count += 1;
+        let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("");
+        let mut tags = FileTags::default();
+        read_media_tags(&path, ext, true, false, &mut tags);
+        for key in ["date", "camera", "lens", "iso"] {
+            assert!(
+                tags.exif.get(key).is_some_and(|v| !v.trim().is_empty()),
+                "Photo {} missing EXIF key '{key}': {:?}",
+                path.display(),
+                tags.exif
+            );
+        }
+    }
+    assert_eq!(photo_count, 8);
+
+    // 2. 02-music-audio: 4 MP3 + 2 FLAC with valid audio tags
+    let music_dir = root.join("02-music-audio");
+    let mut mp3_count = 0usize;
+    let mut flac_count = 0usize;
+    for entry in std::fs::read_dir(&music_dir).unwrap() {
+        let path = entry.unwrap().path();
+        if !path.is_file() {
+            continue;
+        }
+        let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("");
+        match ext.to_ascii_lowercase().as_str() {
+            "mp3" => mp3_count += 1,
+            "flac" => flac_count += 1,
+            other => panic!("Unexpected audio extension '{other}' in {}", path.display()),
+        }
+        let mut tags = FileTags::default();
+        read_media_tags(&path, ext, false, true, &mut tags);
+        for key in ["artist", "album", "title", "track", "year", "genre"] {
+            assert!(
+                tags.audio.get(key).is_some_and(|v| !v.trim().is_empty()),
+                "Audio {} missing tag key '{key}': {:?}",
+                path.display(),
+                tags.audio
+            );
+        }
+    }
+    assert_eq!(mp3_count, 4);
+    assert_eq!(flac_count, 2);
+
+    // 3. 03-web-messy-names: 14 files
+    let messy_count = std::fs::read_dir(root.join("03-web-messy-names"))
+        .unwrap()
+        .filter(|e| e.as_ref().is_ok_and(|x| x.path().is_file()))
+        .count();
+    assert_eq!(messy_count, 14);
+
+    // 4. 04-cycles-and-collisions: 13 files including .hidden-notes.txt
+    let edge_dir = root.join("04-cycles-and-collisions");
+    let edge_count = std::fs::read_dir(&edge_dir)
+        .unwrap()
+        .filter(|e| e.as_ref().is_ok_and(|x| x.path().is_file()))
+        .count();
+    assert_eq!(edge_count, 13);
+    assert!(edge_dir.join(".hidden-notes.txt").is_file());
+
+    // 5. 05-nested-folders: nested dirs & 6 files
+    let nested_dir = root.join("05-nested-folders");
+    let mut nested_files = 0usize;
+    let mut nested_dirs = 0usize;
+    let mut stack = vec![nested_dir];
+    while let Some(cur) = stack.pop() {
+        for entry in std::fs::read_dir(&cur).unwrap() {
+            let p = entry.unwrap().path();
+            if p.is_dir() {
+                nested_dirs += 1;
+                stack.push(p);
+            } else if p.is_file() {
+                nested_files += 1;
+            }
+        }
+    }
+    assert_eq!(nested_files, 6);
+    assert_eq!(nested_dirs, 5);
+
+    // 6. 06-large-batch-2500: 2,500 files
+    let large_count = std::fs::read_dir(root.join("06-large-batch-2500"))
+        .unwrap()
+        .filter(|e| e.as_ref().is_ok_and(|x| x.path().is_file()))
+        .count();
+    assert_eq!(large_count, 2500);
+}
