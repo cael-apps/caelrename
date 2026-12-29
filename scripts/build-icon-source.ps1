@@ -44,94 +44,158 @@ try {
     $g.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
     $g.Clear([System.Drawing.Color]::Transparent)
 
-    # Rounded squircle (~22% corner radius)
+    # Rounded squircle (~22% corner radius) matching sibling CaelApps icons
     $pad = 24.0
-    $sqSize = [float]($size - 2 * $pad)
-    $sqRadius = [float][Math]::Round($sqSize * 0.22)
+    $sqSize = [float]($size - 2.0 * $pad) # 976
+    $sqRadius = 215.0
 
     $outerPath = New-RoundedRectPath -X $pad -Y $pad -Width $sqSize -Height $sqSize -Radius $sqRadius
-    $bgBrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
-        [System.Drawing.PointF]::new($pad, $pad),
-        [System.Drawing.PointF]::new($pad + $sqSize, $pad + $sqSize),
-        [System.Drawing.Color]::FromArgb(255, 0x14, 0x17, 0x1C),
-        [System.Drawing.Color]::FromArgb(255, 0x1C, 0x21, 0x28)
+    try {
+        $bgBrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
+            [System.Drawing.PointF]::new($pad, $pad),
+            [System.Drawing.PointF]::new($pad + $sqSize, $pad + $sqSize),
+            [System.Drawing.Color]::FromArgb(255, 0x14, 0x17, 0x1C),
+            [System.Drawing.Color]::FromArgb(255, 0x1C, 0x21, 0x28)
+        )
+        try {
+            $g.FillPath($bgBrush, $outerPath)
+        } finally {
+            $bgBrush.Dispose()
+        }
+
+        # Neutral metallic inner rim (#4B5563 -> #2B313A)
+        $rimInset = 10.0
+        $rimPath = New-RoundedRectPath `
+            -X ($pad + $rimInset) `
+            -Y ($pad + $rimInset) `
+            -Width ($sqSize - 2.0 * $rimInset) `
+            -Height ($sqSize - 2.0 * $rimInset) `
+            -Radius ($sqRadius - $rimInset)
+        try {
+            $rimBrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
+                [System.Drawing.PointF]::new($pad, $pad),
+                [System.Drawing.PointF]::new($pad + $sqSize, $pad + $sqSize),
+                [System.Drawing.Color]::FromArgb(255, 0x4B, 0x55, 0x63),
+                [System.Drawing.Color]::FromArgb(255, 0x2B, 0x31, 0x3A)
+            )
+            try {
+                $rimPen = New-Object System.Drawing.Pen($rimBrush, 14.0)
+                try {
+                    $g.DrawPath($rimPen, $rimPath)
+                } finally {
+                    $rimPen.Dispose()
+                }
+            } finally {
+                $rimBrush.Dispose()
+            }
+        } finally {
+            $rimPath.Dispose()
+        }
+
+        # Subtle dark outer crisp hairline
+        $edgePen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(180, 0x0B, 0x0D, 0x10), 4.0)
+        try {
+            $g.DrawPath($edgePen, $outerPath)
+        } finally {
+            $edgePen.Dispose()
+        }
+    } finally {
+        $outerPath.Dispose()
+    }
+
+    # F2 Rename Field in Tangerine Orange (#FB923C -> #EA580C)
+    $orangeBrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
+        [System.Drawing.PointF]::new(174.0, 220.0),
+        [System.Drawing.PointF]::new(852.0, 804.0),
+        [System.Drawing.Color]::FromArgb(255, 0xFB, 0x92, 0x3C),
+        [System.Drawing.Color]::FromArgb(255, 0xEA, 0x58, 0x0C)
     )
-    $g.FillPath($bgBrush, $outerPath)
-    $bgBrush.Dispose()
+    try {
+        $framePen = New-Object System.Drawing.Pen($orangeBrush, 68.0)
+        try {
+            $framePen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
+            $framePen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
+            $framePen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
 
-    # Neutral metallic inner rim
-    $rimInset = 10.0
-    $rimPath = New-RoundedRectPath `
-        -X ($pad + $rimInset) `
-        -Y ($pad + $rimInset) `
-        -Width ($sqSize - 2 * $rimInset) `
-        -Height ($sqSize - 2 * $rimInset) `
-        -Radius ($sqRadius - $rimInset)
-    $rimBrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
-        [System.Drawing.PointF]::new($pad, $pad),
-        [System.Drawing.PointF]::new($pad + $sqSize, $pad + $sqSize),
-        [System.Drawing.Color]::FromArgb(255, 0x4B, 0x55, 0x63),
-        [System.Drawing.Color]::FromArgb(255, 0x2B, 0x31, 0x3A)
-    )
-    $rimPen = New-Object System.Drawing.Pen($rimBrush, 12.0)
-    $g.DrawPath($rimPen, $rimPath)
-    $rimPen.Dispose()
-    $rimBrush.Dispose()
-    $rimPath.Dispose()
-    $outerPath.Dispose()
+            # Left U-frame (open path)
+            $leftFrame = New-Object System.Drawing.Drawing2D.GraphicsPath
+            try {
+                $leftFrame.AddLine(544.0, 388.0, 258.0, 388.0)
+                $leftFrame.AddArc(208.0, 388.0, 100.0, 100.0, 270.0, -90.0)
+                $leftFrame.AddLine(208.0, 438.0, 208.0, 586.0)
+                $leftFrame.AddArc(208.0, 536.0, 100.0, 100.0, 180.0, -90.0)
+                $leftFrame.AddLine(258.0, 636.0, 544.0, 636.0)
+                $g.DrawPath($framePen, $leftFrame)
+            } finally {
+                $leftFrame.Dispose()
+            }
 
-    # Signature Cyan-Teal (#22D3EE -> #0891B2) two stacked rename bars + swap arrow
-    $mutedBarBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(235, 0x94, 0xA3, 0xB8))
-    $topBar = New-RoundedRectPath -X 214.0 -Y 258.0 -Width 412.0 -Height 116.0 -Radius 34.0
-    $g.FillPath($mutedBarBrush, $topBar)
-    $topBar.Dispose()
-    $mutedBarBrush.Dispose()
+            # Right U-cap (open path, quadratic curves converted to exact cubic Beziers)
+            $rightCap = New-Object System.Drawing.Drawing2D.GraphicsPath
+            try {
+                $rightCap.AddBezier(
+                    [System.Drawing.PointF]::new(786.0, 388.0),
+                    [System.Drawing.PointF]::new(807.33, 388.0),
+                    [System.Drawing.PointF]::new(818.0, 404.67),
+                    [System.Drawing.PointF]::new(818.0, 438.0)
+                )
+                $rightCap.AddLine(818.0, 438.0, 818.0, 586.0)
+                $rightCap.AddBezier(
+                    [System.Drawing.PointF]::new(818.0, 586.0),
+                    [System.Drawing.PointF]::new(818.0, 619.33),
+                    [System.Drawing.PointF]::new(807.33, 636.0),
+                    [System.Drawing.PointF]::new(786.0, 636.0)
+                )
+                $g.DrawPath($framePen, $rightCap)
+            } finally {
+                $rightCap.Dispose()
+            }
+        } finally {
+            $framePen.Dispose()
+        }
 
-    # Bottom bold transformed bar in Cyan-Teal
-    $cyanBrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
-        [System.Drawing.PointF]::new(214.0, 560.0),
-        [System.Drawing.PointF]::new(812.0, 770.0),
-        [System.Drawing.Color]::FromArgb(255, 0x22, 0xD3, 0xEE),
-        [System.Drawing.Color]::FromArgb(255, 0x08, 0x91, 0xB2)
-    )
-    $botBar = New-RoundedRectPath -X 364.0 -Y 618.0 -Width 446.0 -Height 124.0 -Radius 36.0
-    $g.FillPath($cyanBrush, $botBar)
-    $botBar.Dispose()
+        # Highlighted filename pill inside left frame
+        $selBrush = New-Object System.Drawing.Drawing2D.LinearGradientBrush(
+            [System.Drawing.PointF]::new(288.0, 460.0),
+            [System.Drawing.PointF]::new(522.0, 564.0),
+            [System.Drawing.Color]::FromArgb(108, 0xFB, 0x92, 0x3C),
+            [System.Drawing.Color]::FromArgb(108, 0xEA, 0x58, 0x0C)
+        )
+        try {
+            $selPill = New-RoundedRectPath -X 288.0 -Y 460.0 -Width 234.0 -Height 104.0 -Radius 26.0
+            try {
+                $g.FillPath($selBrush, $selPill)
+            } finally {
+                $selPill.Dispose()
+            }
+        } finally {
+            $selBrush.Dispose()
+        }
 
-    # Crisp arrow connecting old -> new (curving right-down)
-    $arrowPen = New-Object System.Drawing.Pen($cyanBrush, 52.0)
-    $arrowPen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
-    $arrowPen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
-    $arrowPen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
+        # Bold I-beam text cursor centered at x=665
+        $stem = New-RoundedRectPath -X 631.0 -Y 256.0 -Width 68.0 -Height 512.0 -Radius 18.0
+        try {
+            $g.FillPath($orangeBrush, $stem)
+        } finally {
+            $stem.Dispose()
+        }
 
-    $arrowPath = New-Object System.Drawing.Drawing2D.GraphicsPath
-    $arrowPath.AddLine(294.0, 424.0, 294.0, 536.0)
-    $arrowPath.AddArc(294.0, 456.0, 128.0, 128.0, 180, -90)
-    # Use clean right-angle elbow down from left bar into bottom bar
-    $arrowPath.Dispose()
+        $topSerif = New-RoundedRectPath -X 577.0 -Y 220.0 -Width 176.0 -Height 66.0 -Radius 26.0
+        try {
+            $g.FillPath($orangeBrush, $topSerif)
+        } finally {
+            $topSerif.Dispose()
+        }
 
-    $g.DrawLine($arrowPen, 286.0, 434.0, 286.0, 626.0)
-    $g.DrawLine($arrowPen, 286.0, 626.0, 420.0, 626.0)
-    $arrowPen.Dispose()
-
-    # Distinct top-right chevron / rename arrow accent
-    $topArrowPen = New-Object System.Drawing.Pen($cyanBrush, 46.0)
-    $topArrowPen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
-    $topArrowPen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
-    $topArrowPen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
-    $g.DrawLine($topArrowPen, 684.0, 316.0, 774.0, 316.0)
-    $g.DrawLine($topArrowPen, 728.0, 260.0, 788.0, 316.0)
-    $g.DrawLine($topArrowPen, 728.0, 372.0, 788.0, 316.0)
-    $topArrowPen.Dispose()
-
-    # Rename cursor bar (I-beam accent in crisp white on bottom bar)
-    $cursorBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(245, 0xF0, 0xF9, 0xFF))
-    $cursorBar = New-RoundedRectPath -X 718.0 -Y 644.0 -Width 26.0 -Height 72.0 -Radius 13.0
-    $g.FillPath($cursorBrush, $cursorBar)
-    $cursorBar.Dispose()
-    $cursorBrush.Dispose()
-
-    $cyanBrush.Dispose()
+        $botSerif = New-RoundedRectPath -X 577.0 -Y 738.0 -Width 176.0 -Height 66.0 -Radius 26.0
+        try {
+            $g.FillPath($orangeBrush, $botSerif)
+        } finally {
+            $botSerif.Dispose()
+        }
+    } finally {
+        $orangeBrush.Dispose()
+    }
 
     $resolvedOut = [System.IO.Path]::GetFullPath($OutPng)
     $bmp.Save($resolvedOut, [System.Drawing.Imaging.ImageFormat]::Png)
