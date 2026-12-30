@@ -4,7 +4,7 @@
 
 | Version | Supported |
 | --- | --- |
-| 0.1.x | Yes |
+| Latest release | Yes |
 
 ## Reporting a Vulnerability
 
@@ -18,7 +18,7 @@ Include a clear description of the issue, reproduction steps (or a minimal fixtu
 ## Security Architecture Summary
 
 CaelRename treats all scanned files, folders, media metadata tags, regex patterns, presets, and locale catalogs as untrusted input:
-- **Strictly offline:** Zero HTTP/socket client or server crates are used; CaelRename never performs telemetry, update checks, or background network requests. (Note: `cael-core v0.7.0` enables `Win32_Networking_WinHttp` on Windows for its unused `updater` module, which CaelRename never calls or exposes.)
+- **Strictly offline by default:** Zero telemetry, analytics, crash reporters, or background/startup network requests; the only network action is opt-in, user-triggered **Check for Updates…** in the About dialog via `cael_core::updater`.
 - **Directory confinement:** Replacement outputs are rejected if they contain `..`, leading slashes, any path separator (`/` or `\`), drive prefixes, colons/NTFS Alternate Data Streams, NUL bytes, or illegal control characters.
 - **Symlink non-dereference:** UNC network shares, raw device paths, symlinks, and disallowed Windows reparse points are blocked before metadata/open calls, never followed during scanning or tag reading, and excluded from renaming.
 - **ReDoS immunity:** Regular expressions use Rust's linear-time `regex` crate exclusively (no backtracking engines) with explicit pattern-length (512 chars) and compiled-automaton size caps.
